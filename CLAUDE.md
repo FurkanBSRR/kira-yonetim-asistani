@@ -23,7 +23,8 @@ lib/
 ├── core/
 │   ├── theme/             # Material 3 tema ve renk paleti (lacivert/turkuaz)
 │   ├── constants/         # Sabit metinler, standart sözleşme maddeleri, mock veriler
-│   └── services/          # PDF üretici, bildirim servisi, Firebase Storage yardımcıları
+│   ├── services/          # PDF üretici, bildirim servisi, Firebase Storage yardımcıları
+│   └── utils/             # Form doğrulayıcıları (TC kimlik no, e-posta, telefon, IBAN) ve ortak yardımcı fonksiyonlar
 ├── features/
 │   ├── auth/              # Giriş, kayıt, rol seçimi (landlord/tenant)
 │   ├── contracts/         # Adım adım sözleşme sihirbazı, imza, kilitleme, taahhütname
