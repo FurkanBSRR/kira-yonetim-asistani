@@ -27,6 +27,10 @@ class RentalContractApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
+      // Tarih seçici ve diğer Material bileşenleri Türkçe görünsün.
+      locale: const Locale('tr', 'TR'),
+      supportedLocales: const [Locale('tr', 'TR')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const AuthGate(),
     );
   }

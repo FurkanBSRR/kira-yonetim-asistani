@@ -101,4 +101,96 @@ void main() {
       expect(Validators.fullName('Ahmet Yılmaz'), isNull);
     });
   });
+
+  group('IBAN', () {
+    test('geçerli IBAN\'ları kabul eder (boşluklu/küçük harfli dahil)', () {
+      for (final iban in [
+        'TR180006200119000006672315',
+        'TR440001000201000012345678',
+        'TR18 0006 2001 1900 0006 6723 15',
+        'tr290006400000112345678901',
+      ]) {
+        expect(Validators.iban(iban), isNull, reason: iban);
+      }
+    });
+
+    test('hatalı IBAN\'lara uygun mesaj verir', () {
+      expect(Validators.iban(''), 'IBAN zorunludur.');
+      expect(
+        Validators.iban('DE89370400440532013000'),
+        'IBAN TR ile başlamalıdır.',
+      );
+      expect(
+        Validators.iban('TR1800062001190000066723'),
+        'IBAN 26 karakter olmalıdır (TR + 24 rakam).',
+      );
+      expect(
+        Validators.iban('TR18000620011900000667231A'),
+        "IBAN'da TR'den sonra yalnızca rakam bulunmalıdır.",
+      );
+      // Son hane değiştirildi → mod-97 kontrolü başarısız.
+      expect(
+        Validators.iban('TR180006200119000006672316'),
+        'Geçersiz IBAN. Lütfen numarayı kontrol edin.',
+      );
+    });
+  });
+
+  group('Tutar ve depozito', () {
+    test('aylık kira zorunlu ve sıfırdan büyük olmalı', () {
+      expect(
+        Validators.amount('', fieldName: 'Aylık kira'),
+        'Aylık kira zorunludur.',
+      );
+      expect(
+        Validators.amount('0', fieldName: 'Aylık kira'),
+        "Aylık kira 0'dan büyük olmalıdır.",
+      );
+      expect(Validators.amount('25.000', fieldName: 'Aylık kira'), isNull);
+    });
+
+    test('depozito 3 aylık kirayı aşamaz', () {
+      expect(Validators.deposit('30.000', monthlyRent: 10000), isNull);
+      expect(Validators.deposit('0', monthlyRent: 10000), isNull);
+      expect(
+        Validators.deposit('30.001', monthlyRent: 10000),
+        Validators.depositLimitMessage,
+      );
+      expect(
+        Validators.depositLimitMessage,
+        "Türk Borçlar Kanunu'na göre depozito en fazla 3 aylık kira bedeli "
+        'olabilir.',
+      );
+    });
+  });
+
+  group('Ödeme günü ve tarihler', () {
+    test('ödeme günü 1–28 arasında olmalı', () {
+      for (final day in ['1', '15', '28']) {
+        expect(Validators.paymentDay(day), isNull, reason: day);
+      }
+      for (final day in ['0', '29', '31', 'a']) {
+        expect(
+          Validators.paymentDay(day),
+          'Ödeme günü 1 ile 28 arasında olmalıdır.',
+          reason: day,
+        );
+      }
+      expect(Validators.paymentDay(''), 'Ödeme günü zorunludur.');
+    });
+
+    test('bitiş tarihi başlangıçtan sonra olmalı', () {
+      final start = DateTime(2026, 3, 1);
+      expect(Validators.endDate(start, DateTime(2027, 3, 1)), isNull);
+      expect(
+        Validators.endDate(start, start),
+        'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.',
+      );
+      expect(
+        Validators.endDate(start, DateTime(2026, 2, 1)),
+        'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.',
+      );
+      expect(Validators.endDate(start, null), 'Lütfen bitiş tarihini seçin.');
+    });
+  });
 }

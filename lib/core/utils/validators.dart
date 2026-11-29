@@ -1,3 +1,5 @@
+import 'formatters.dart';
+
 /// Form alanları için ortak doğrulayıcılar.
 ///
 /// Her doğrulayıcı `TextFormField.validator` ile uyumludur: geçerli girişte
@@ -130,6 +132,133 @@ class Validators {
     final String text = value ?? '';
     if (text.isEmpty) return 'Lütfen şifrenizi tekrar girin.';
     if (text != originalPassword) return 'Şifreler eşleşmiyor.';
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mülk adresi
+  // ---------------------------------------------------------------------------
+
+  static String? address(String? value) {
+    final String text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Mülk adresi zorunludur.';
+    if (text.length < 10) {
+      return 'Lütfen mahalle, sokak, kapı no ve ilçe/il içeren açık adres girin.';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tutarlar (kira / depozito)
+  // ---------------------------------------------------------------------------
+
+  /// Türk Borçlar Kanunu md. 342: depozito en fazla 3 aylık kira olabilir.
+  static const int maxDepositMonths = 3;
+
+  static const String depositLimitMessage =
+      "Türk Borçlar Kanunu'na göre depozito en fazla 3 aylık kira bedeli "
+      'olabilir.';
+
+  /// Zorunlu ve sıfırdan büyük tutar. [fieldName] mesajda kullanılır
+  /// (ör. "Aylık kira").
+  static String? amount(String? value, {required String fieldName}) {
+    final double? parsed = Formatters.parseAmount(value);
+    if (parsed == null) return '$fieldName zorunludur.';
+    if (parsed <= 0) return "$fieldName 0'dan büyük olmalıdır.";
+    return null;
+  }
+
+  /// Depozito zorunludur, 0 olabilir, ancak 3 aylık kirayı aşamaz.
+  static String? deposit(String? value, {required double? monthlyRent}) {
+    final double? parsed = Formatters.parseAmount(value);
+    if (parsed == null) return 'Depozito zorunludur. Depozito yoksa 0 yazın.';
+    if (isDepositOverLimit(deposit: parsed, monthlyRent: monthlyRent)) {
+      return depositLimitMessage;
+    }
+    return null;
+  }
+
+  static bool isDepositOverLimit({
+    required double deposit,
+    required double? monthlyRent,
+  }) {
+    if (monthlyRent == null) return false;
+    return deposit > monthlyRent * maxDepositMonths;
+  }
+
+  // ---------------------------------------------------------------------------
+  // IBAN
+  // ---------------------------------------------------------------------------
+
+  /// Boşlukları kaldırır ve büyük harfe çevirir.
+  static String normalizeIban(String value) =>
+      value.replaceAll(RegExp(r'\s'), '').toUpperCase();
+
+  /// Türk IBAN'ını doğrular: `TR` + 24 rakam (toplam 26 karakter) ve
+  /// ISO 13616 mod-97 kontrolü (ilk 4 karakter sona alınır, harfler sayıya
+  /// çevrilir (A=10 … Z=35), sonucun 97'ye bölümünden kalan 1 olmalıdır).
+  static bool isValidIban(String value) {
+    final String iban = normalizeIban(value);
+    if (!RegExp(r'^TR\d{24}$').hasMatch(iban)) return false;
+
+    final String rearranged = iban.substring(4) + iban.substring(0, 4);
+    int remainder = 0;
+    for (final int code in rearranged.codeUnits) {
+      // Rakamlar olduğu gibi, harfler 10–35 olarak eklenir.
+      final String part = code >= 65
+          ? (code - 55).toString()
+          : String.fromCharCode(code);
+      for (final int digit in part.codeUnits) {
+        remainder = (remainder * 10 + (digit - 48)) % 97;
+      }
+    }
+    return remainder == 1;
+  }
+
+  static String? iban(String? value) {
+    final String iban = normalizeIban(value ?? '');
+    if (iban.isEmpty) return 'IBAN zorunludur.';
+    if (!iban.startsWith('TR')) return 'IBAN TR ile başlamalıdır.';
+    if (iban.length != 26) {
+      return 'IBAN 26 karakter olmalıdır (TR + 24 rakam).';
+    }
+    if (!RegExp(r'^TR\d{24}$').hasMatch(iban)) {
+      return "IBAN'da TR'den sonra yalnızca rakam bulunmalıdır.";
+    }
+    if (!isValidIban(iban)) {
+      return 'Geçersiz IBAN. Lütfen numarayı kontrol edin.';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ödeme günü
+  // ---------------------------------------------------------------------------
+
+  static String? paymentDay(String? value) {
+    final String text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Ödeme günü zorunludur.';
+    final int? day = int.tryParse(text);
+    if (day == null || day < 1 || day > 28) {
+      return 'Ödeme günü 1 ile 28 arasında olmalıdır.';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tarihler
+  // ---------------------------------------------------------------------------
+
+  static String? startDate(DateTime? start) {
+    if (start == null) return 'Lütfen başlangıç tarihini seçin.';
+    return null;
+  }
+
+  static String? endDate(DateTime? start, DateTime? end) {
+    if (end == null) return 'Lütfen bitiş tarihini seçin.';
+    if (start != null && !end.isAfter(start)) {
+      return 'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.';
+    }
     return null;
   }
 }

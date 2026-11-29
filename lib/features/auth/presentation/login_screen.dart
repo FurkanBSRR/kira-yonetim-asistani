@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/mock_data.dart';
 import '../../../core/utils/validators.dart';
 import '../data/mock_auth_repository.dart';
+import '../domain/app_user.dart';
 import '../providers/auth_providers.dart';
 import 'register_screen.dart';
 
@@ -154,8 +155,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           : const Text('Giriş Yap'),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    // Dar ekranda/büyük yazı boyutunda taşmaması için Wrap.
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text('Hesabınız yok mu?'),
                         TextButton(
@@ -223,7 +226,7 @@ class _DemoAccountsCard extends StatelessWidget {
                 ),
                 title: Text(user['fullName'] as String),
                 subtitle: Text(
-                  '${MockData.userRoles[user['role']]} • ${user['email']}',
+                  '${UserRole.fromValue(user['role'] as String).label} • ${user['email']}',
                 ),
                 onTap: onSelected == null
                     ? null

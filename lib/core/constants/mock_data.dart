@@ -24,35 +24,6 @@ class MockData {
     'Faturalar kiracı adına açılacaktır',
   ];
 
-  /// Mülk tipleri (Firestore değeri → ekranda görünen Türkçe ad).
-  static const Map<String, String> propertyTypes = {
-    'apartment': 'Daire',
-    'detachedHouse': 'Müstakil Ev',
-    'villa': 'Villa',
-    'office': 'İşyeri / Ofis',
-    'shop': 'Dükkan',
-  };
-
-  /// Ödeme yöntemleri (Firestore değeri → ekranda görünen Türkçe ad).
-  static const Map<String, String> paymentMethods = {
-    'bankTransfer': 'Banka Havalesi / EFT',
-    'cash': 'Elden Nakit',
-  };
-
-  /// Sözleşme durumları (Firestore değeri → ekranda görünen Türkçe ad).
-  static const Map<String, String> contractStatuses = {
-    'draft': 'Taslak',
-    'pending': 'İmza Bekliyor',
-    'active': 'Aktif',
-    'expired': 'Süresi Doldu',
-  };
-
-  /// Kullanıcı rolleri (Firestore değeri → ekranda görünen Türkçe ad).
-  static const Map<String, String> userRoles = {
-    'landlord': 'Ev Sahibi',
-    'tenant': 'Kiracı',
-  };
-
   /// Sihirbazda öneri olarak sunulacak yaygın demirbaşlar.
   static const List<String> commonInventoryItems = [
     'Kombi',
@@ -289,20 +260,6 @@ class MockData {
       'createdAt': DateTime(2025, 1, 20, 9, 0),
     },
   ];
-
-  /// Ev sahibine ait sözleşmeler.
-  static List<Map<String, dynamic>> contractsForLandlord(String landlordId) =>
-      contracts.where((c) => c['landlordId'] == landlordId).toList();
-
-  /// Kiracıya ait sözleşmeler (tenantId veya tenantEmail eşleşmesi).
-  static List<Map<String, dynamic>> contractsForTenant({
-    required String tenantId,
-    required String tenantEmail,
-  }) => contracts
-      .where(
-        (c) => c['tenantId'] == tenantId || c['tenantEmail'] == tenantEmail,
-      )
-      .toList();
 
   /// ID'ye göre kullanıcı bulur; bulunamazsa null döner.
   static Map<String, dynamic>? userById(String? userId) {

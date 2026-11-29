@@ -216,8 +216,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           : const Text('Kayıt Ol'),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    // Dar ekranda/büyük yazı boyutunda taşmaması için Wrap.
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text('Zaten hesabınız var mı?'),
                         TextButton(

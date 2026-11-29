@@ -1,34 +1,10 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:rental_contract_app/core/constants/mock_data.dart';
 import 'package:rental_contract_app/features/auth/data/mock_auth_repository.dart';
-import 'package:rental_contract_app/features/auth/providers/auth_providers.dart';
-import 'package:rental_contract_app/main.dart';
 
-Future<void> pumpApp(WidgetTester tester) async {
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        authRepositoryProvider.overrideWith((ref) {
-          final repository = MockAuthRepository(delay: Duration.zero);
-          ref.onDispose(repository.dispose);
-          return repository;
-        }),
-      ],
-      child: const RentalContractApp(),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
-Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
-  await tester.pumpAndSettle();
-  await tester.tap(finder);
-  await tester.pumpAndSettle();
-}
+import 'helpers/test_app.dart';
 
 void main() {
   testWidgets('Uygulama giriş ekranıyla açılır', (tester) async {
@@ -51,7 +27,7 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('login_submit')));
 
     expect(find.text('Sözleşmelerim'), findsOneWidget);
-    expect(find.text('Ahmet Yılmaz'), findsOneWidget);
+    expect(find.text('Merhaba, Ahmet'), findsOneWidget);
     expect(find.text('Ev Sahibi'), findsOneWidget);
 
     await tapVisible(tester, find.byKey(const Key('home_sign_out')));
@@ -118,9 +94,9 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('register_submit')));
 
     expect(find.text('Sözleşmelerim'), findsOneWidget);
-    expect(find.text('Elif Arslan'), findsOneWidget);
+    expect(find.text('Merhaba, Elif'), findsOneWidget);
     expect(find.text('Kiracı'), findsOneWidget);
-    expect(find.text('+90 544 123 45 67'), findsOneWidget);
+    expect(find.textContaining('elif.arslan@example.com'), findsOneWidget);
   });
 
   test('Örnek sözleşmeler depozito sınırına uyar (en fazla 3 aylık kira)', () {
