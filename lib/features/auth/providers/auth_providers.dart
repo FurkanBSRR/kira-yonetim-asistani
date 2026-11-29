@@ -3,15 +3,16 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_repository.dart';
-import '../data/mock_auth_repository.dart';
+import '../data/firebase_auth_repository.dart';
 import '../domain/app_user.dart';
 
-/// Uygulamanın kullandığı kimlik doğrulama deposu.
+/// Uygulamanın kullandığı kimlik doğrulama deposu (Firebase).
 ///
-/// Firebase'e geçişte yalnızca bu satır `FirebaseAuthRepository()` ile
-/// değiştirilecek; ekranlar etkilenmeyecek.
+/// Testlerde `MockAuthRepository` ile değiştirilir (bkz.
+/// `test/helpers/test_app.dart`); ekranlar hangi deponun kullanıldığını
+/// bilmez.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  final MockAuthRepository repository = MockAuthRepository();
+  final FirebaseAuthRepository repository = FirebaseAuthRepository();
   ref.onDispose(repository.dispose);
   return repository;
 });
@@ -46,7 +47,6 @@ class AuthController extends AsyncNotifier<void> {
     required String password,
     required String tcNo,
     required String phone,
-    required UserRole role,
   }) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
@@ -56,8 +56,16 @@ class AuthController extends AsyncNotifier<void> {
         password: password,
         tcNo: tcNo,
         phone: phone,
-        role: role,
       );
+    });
+  }
+
+  /// Oturumdaki kullanıcıya rol ekler (ilk girişte rol seçimi veya
+  /// sonradan "… olarak da kullan").
+  Future<void> addRoles(Set<UserRole> roles) async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      await _repository.addRoles(roles);
     });
   }
 

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import '../../../core/constants/mock_data.dart';
-import '../../../core/utils/validators.dart';
 import '../domain/contract.dart';
 import 'contract_repository.dart';
 
@@ -42,7 +41,7 @@ class MockContractRepository implements ContractRepository {
   @override
   Future<Contract> createContract(Contract contract) async {
     await Future<void>.delayed(delay);
-    _checkBusinessRules(contract);
+    checkContractBusinessRules(contract);
 
     final Contract saved = contract.copyWith(
       id: 'contract_${DateTime.now().microsecondsSinceEpoch}',
@@ -66,7 +65,7 @@ class MockContractRepository implements ContractRepository {
         'Bu sözleşme kilitli olduğu için düzenlenemez.',
       );
     }
-    _checkBusinessRules(contract);
+    checkContractBusinessRules(contract);
 
     _contracts[index] = contract;
     _notify();
@@ -76,22 +75,6 @@ class MockContractRepository implements ContractRepository {
   /// Provider kapatıldığında akışı serbest bırakır.
   void dispose() {
     _changes.close();
-  }
-
-  /// Arayüz doğrulamasına ek olarak veri katmanında da mevzuat kurallarını
-  /// uygular (Firebase'de bu kontroller güvenlik kurallarına taşınacak).
-  void _checkBusinessRules(Contract contract) {
-    if (Validators.isDepositOverLimit(
-      deposit: contract.depositAmount,
-      monthlyRent: contract.monthlyRent,
-    )) {
-      throw const ContractException(Validators.depositLimitMessage);
-    }
-    if (!contract.endDate.isAfter(contract.startDate)) {
-      throw const ContractException(
-        'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.',
-      );
-    }
   }
 
   void _notify() {

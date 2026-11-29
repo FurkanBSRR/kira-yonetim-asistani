@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "564819203744",
+    "project_id": "kira-yonetim-asistani",
+    "storage_bucket": "kira-yonetim-asistani.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:564819203744:android:c9a49456e4f29e714b1bc5",
+        "android_client_info": {
+          "package_name": "com.example.rental_contract_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCThspuZGPjd4QkwuOMWmocdwt0vWtlR5o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

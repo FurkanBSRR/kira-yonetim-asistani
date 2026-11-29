@@ -3,34 +3,40 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/mock_data.dart';
 import '../../../core/utils/validators.dart';
 import '../../auth/domain/app_user.dart';
+import '../../auth/providers/active_role_provider.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../data/contract_repository.dart';
-import '../data/mock_contract_repository.dart';
+import '../data/firebase_contract_repository.dart';
 import '../domain/contract.dart';
 
 // -----------------------------------------------------------------------------
 // Depo ve liste
 // -----------------------------------------------------------------------------
 
-/// Firebase'e geçişte yalnızca bu satır değişecek.
+/// Uygulamanın kullandığı sözleşme deposu (Firestore). Testlerde
+/// `MockContractRepository` ile değiştirilir.
 final contractRepositoryProvider = Provider<ContractRepository>((ref) {
-  final MockContractRepository repository = MockContractRepository();
-  ref.onDispose(repository.dispose);
-  return repository;
+  return FirebaseContractRepository();
 });
 
-/// Giriş yapan kullanıcının rolüne göre sözleşme listesi:
-/// ev sahibi → kendi sözleşmeleri, kiracı → e-postasına gönderilenler.
+/// Ana ekranda açık olan role göre sözleşme listesi:
+/// ev sahibi görünümü → kendi sözleşmeleri, kiracı görünümü → e-postasına
+/// gönderilenler. İki rolü olan kullanıcı görünümü değiştirdiğinde liste de
+/// değişir.
 final userContractsProvider = StreamProvider<List<Contract>>((ref) {
   final AppUser? user = ref.watch(
     authStateChangesProvider.select((auth) => auth.value),
   );
-  if (user == null) return Stream.value(const <Contract>[]);
+  final UserRole? activeRole = ref.watch(activeRoleProvider);
+  if (user == null || activeRole == null) {
+    return Stream.value(const <Contract>[]);
+  }
 
   final ContractRepository repository = ref.watch(contractRepositoryProvider);
-  return user.isLandlord
-      ? repository.watchLandlordContracts(user.id)
-      : repository.watchTenantContracts(user.email);
+  return switch (activeRole) {
+    UserRole.landlord => repository.watchLandlordContracts(user.id),
+    UserRole.tenant => repository.watchTenantContracts(user.email),
+  };
 });
 
 /// Hata nesnesini kullanıcıya gösterilecek Türkçe mesaja çevirir.

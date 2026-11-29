@@ -2,14 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/domain/app_user.dart';
+import '../../auth/presentation/widgets/role_card.dart';
+import '../../auth/providers/active_role_provider.dart';
 import '../../auth/providers/auth_providers.dart';
+import '../data/contract_repository.dart';
 import '../domain/contract.dart';
 import '../providers/contract_providers.dart';
 import 'widgets/contract_card.dart';
 import 'wizard/contract_wizard_screen.dart';
 
-/// Ana ekran: kullanıcının sözleşmelerini durum etiketleriyle listeler.
-/// "Yeni Sözleşme" butonu yalnızca ev sahibine görünür.
+/// Ana ekran: açık olan role (Ev Sahibi / Kiracı) göre sözleşmeleri durum
+/// etiketleriyle listeler. İki rolü olan kullanıcı üstteki geçişle görünümü
+/// değiştirir. "Yeni Sözleşme" butonu yalnızca ev sahibi görünümünde vardır.
 class ContractsHomeScreen extends ConsumerWidget {
   const ContractsHomeScreen({super.key, required this.user});
 
@@ -31,6 +35,49 @@ class ContractsHomeScreen extends ConsumerWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// Kullanıcının henüz sahip olmadığı rolü ekler ve görünümü o role
+  /// geçirir.
+  Future<void> _addRole(
+    BuildContext context,
+    WidgetRef ref,
+    UserRole role,
+  ) async {
+    final bool confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text('${role.label} olarak da kullan'),
+            content: Text(
+              '${role.description}\n\nBu rol hesabınıza eklenecek ve '
+              'üstteki geçişle iki görünüm arasında geçebileceksiniz.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Vazgeç'),
+              ),
+              FilledButton(
+                key: const Key('home_add_role_confirm'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Ekle'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed) return;
+
+    await ref.read(authControllerProvider.notifier).addRoles({role});
+    if (ref.read(authControllerProvider).hasError) return;
+    ref.read(activeRoleProvider.notifier).select(role);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('${role.label} rolü hesabınıza eklendi.')),
+      );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen<AsyncValue<void>>(authControllerProvider, (previous, next) {
@@ -40,7 +87,13 @@ class ContractsHomeScreen extends ConsumerWidget {
         ..showSnackBar(SnackBar(content: Text(authErrorMessage(next.error))));
     });
 
-    final bool isSigningOut = ref.watch(authControllerProvider).isLoading;
+    final bool isBusy = ref.watch(authControllerProvider).isLoading;
+    final UserRole activeRole =
+        ref.watch(activeRoleProvider) ?? user.sortedRoles.first;
+    final bool isLandlordView = activeRole == UserRole.landlord;
+    final List<UserRole> missingRoles = UserRole.values
+        .where((role) => !user.roles.contains(role))
+        .toList();
     final AsyncValue<List<Contract>> contracts = ref.watch(
       userContractsProvider,
     );
@@ -49,17 +102,36 @@ class ContractsHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Sözleşmelerim'),
         actions: [
+          if (missingRoles.isNotEmpty)
+            PopupMenuButton<UserRole>(
+              key: const Key('home_menu'),
+              tooltip: 'Diğer seçenekler',
+              enabled: !isBusy,
+              onSelected: (role) => _addRole(context, ref, role),
+              itemBuilder: (_) => [
+                for (final UserRole role in missingRoles)
+                  PopupMenuItem<UserRole>(
+                    key: Key('home_add_role_${role.value}'),
+                    value: role,
+                    child: ListTile(
+                      leading: Icon(role.icon),
+                      title: Text('${role.label} olarak da kullan'),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+              ],
+            ),
           IconButton(
             key: const Key('home_sign_out'),
             tooltip: 'Çıkış Yap',
             icon: const Icon(Icons.logout),
-            onPressed: isSigningOut
+            onPressed: isBusy
                 ? null
                 : () => ref.read(authControllerProvider.notifier).signOut(),
           ),
         ],
       ),
-      floatingActionButton: user.isLandlord
+      floatingActionButton: isLandlordView
           ? FloatingActionButton.extended(
               key: const Key('home_new_contract'),
               onPressed: () => _openWizard(context),
@@ -69,18 +141,20 @@ class ContractsHomeScreen extends ConsumerWidget {
           : null,
       body: contracts.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => const _MessageView(
+        error: (error, stackTrace) => _MessageView(
           icon: Icons.cloud_off_outlined,
-          message: 'Sözleşmeler yüklenemedi. Lütfen tekrar deneyin.',
+          message: error is ContractException
+              ? error.message
+              : 'Sözleşmeler yüklenemedi. Lütfen tekrar deneyin.',
         ),
         data: (items) => ListView(
           padding: const EdgeInsets.only(top: 8, bottom: 96),
           children: [
-            _UserHeader(user: user),
+            _UserHeader(user: user, activeRole: activeRole),
             if (items.isEmpty)
               _MessageView(
                 icon: Icons.description_outlined,
-                message: user.isLandlord
+                message: isLandlordView
                     ? 'Henüz sözleşmeniz yok. "Yeni Sözleşme" ile ilk '
                           'sözleşmenizi oluşturun.'
                     : 'Size gönderilmiş bir sözleşme bulunmuyor. Ev '
@@ -92,10 +166,10 @@ class ContractsHomeScreen extends ConsumerWidget {
                 ContractCard(
                   key: ValueKey(contract.id),
                   contract: contract,
-                  showTenantEmail: user.isLandlord,
+                  showTenantEmail: isLandlordView,
                   // Şimdilik yalnızca taslaklar (ev sahibi tarafından)
                   // açılabilir; diğer durumlar Faz 2'de detay ekranına gidecek.
-                  onTap: user.isLandlord && contract.isEditable
+                  onTap: isLandlordView && contract.isEditable
                       ? () => _openWizard(context, draft: contract)
                       : null,
                 ),
@@ -106,36 +180,61 @@ class ContractsHomeScreen extends ConsumerWidget {
   }
 }
 
-class _UserHeader extends StatelessWidget {
-  const _UserHeader({required this.user});
+class _UserHeader extends ConsumerWidget {
+  const _UserHeader({required this.user, required this.activeRole});
 
   final AppUser user;
+  final UserRole activeRole;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ThemeData theme = Theme.of(context);
     final String firstName = user.fullName.trim().split(RegExp(r'\s+')).first;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              'Merhaba, $firstName',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Merhaba, $firstName',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+              if (!user.hasBothRoles)
+                Chip(
+                  avatar: Icon(activeRole.icon, size: 18),
+                  label: Text(activeRole.label),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
           ),
-          Chip(
-            avatar: Icon(
-              user.isLandlord ? Icons.home_work_outlined : Icons.person_outline,
-              size: 18,
+          if (user.hasBothRoles) ...[
+            const SizedBox(height: 12),
+            SegmentedButton<UserRole>(
+              key: const Key('home_role_switch'),
+              segments: [
+                for (final UserRole role in user.sortedRoles)
+                  ButtonSegment<UserRole>(
+                    value: role,
+                    icon: Icon(role.icon),
+                    label: Text(
+                      role.label,
+                      key: Key('home_role_${role.value}'),
+                    ),
+                  ),
+              ],
+              selected: {activeRole},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) =>
+                  ref.read(activeRoleProvider.notifier).select(selection.first),
             ),
-            label: Text(user.role.label),
-            visualDensity: VisualDensity.compact,
-          ),
+          ],
         ],
       ),
     );

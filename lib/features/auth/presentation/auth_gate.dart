@@ -5,9 +5,11 @@ import '../../contracts/presentation/contracts_home_screen.dart';
 import '../domain/app_user.dart';
 import '../providers/auth_providers.dart';
 import 'login_screen.dart';
+import 'role_selection_screen.dart';
 
-/// Oturum durumu akışını dinler: kullanıcı yoksa giriş ekranını, varsa ana
-/// ekranı gösterir. Giriş/çıkış sonrası manuel yönlendirme gerekmez.
+/// Oturum durumu akışını dinler: kullanıcı yoksa giriş ekranını, henüz rol
+/// seçmediyse rol seçim ekranını, aksi halde ana ekranı gösterir.
+/// Giriş/çıkış/rol seçimi sonrası manuel yönlendirme gerekmez.
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
 
@@ -16,8 +18,11 @@ class AuthGate extends ConsumerWidget {
     final AsyncValue<AppUser?> authState = ref.watch(authStateChangesProvider);
 
     return authState.when(
-      data: (user) =>
-          user == null ? const LoginScreen() : ContractsHomeScreen(user: user),
+      data: (user) {
+        if (user == null) return const LoginScreen();
+        if (user.needsRoleSelection) return RoleSelectionScreen(user: user);
+        return ContractsHomeScreen(user: user);
+      },
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, stackTrace) => const Scaffold(

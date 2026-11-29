@@ -1,7 +1,8 @@
+import '../../../core/utils/validators.dart';
 import '../domain/contract.dart';
 
-/// Sözleşme verilerinin soyut arayüzü. Şu an [MockContractRepository]
-/// kullanılıyor; Firebase'e geçişte `FirestoreContractRepository` yazılacak.
+/// Sözleşme verilerinin soyut arayüzü. Uygulamada
+/// `FirebaseContractRepository`, testlerde `MockContractRepository` kullanılır.
 abstract class ContractRepository {
   /// Ev sahibinin tüm sözleşmeleri (taslaklar dahil), en yeni önce.
   Stream<List<Contract>> watchLandlordContracts(String landlordId);
@@ -28,4 +29,20 @@ class ContractException implements Exception {
 
   @override
   String toString() => 'ContractException: $message';
+}
+
+/// Arayüz doğrulamasına ek olarak veri katmanında da mevzuat kurallarını
+/// uygular. Aynı kurallar `firestore.rules` içinde de kontrol edilir.
+void checkContractBusinessRules(Contract contract) {
+  if (Validators.isDepositOverLimit(
+    deposit: contract.depositAmount,
+    monthlyRent: contract.monthlyRent,
+  )) {
+    throw const ContractException(Validators.depositLimitMessage);
+  }
+  if (!contract.endDate.isAfter(contract.startDate)) {
+    throw const ContractException(
+      'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.',
+    );
+  }
 }

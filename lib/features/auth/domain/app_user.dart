@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 /// Kullanıcı rolleri. `value` Firestore'a yazılan değer, `label` ekranda
 /// görünen Türkçe addır.
 enum UserRole {
@@ -19,18 +21,22 @@ enum UserRole {
 
 /// `users/{userId}` belgesinin uygulama içindeki karşılığı.
 ///
+/// Bir kullanıcı aynı anda hem ev sahibi hem kiracı olabilir. Roller kayıtta
+/// değil, ilk girişte seçilir ([roles] boşsa rol seçim ekranı açılır) ve
+/// sonradan yalnızca eklenebilir.
+///
 /// Şifre bilinçli olarak bu modelde YOKTUR: kimlik bilgileri yalnızca
 /// kimlik doğrulama katmanında (Firebase Auth / MockAuthRepository) tutulur.
 class AppUser {
-  const AppUser({
+  AppUser({
     required this.id,
     required this.fullName,
     required this.email,
     required this.tcNo,
     required this.phone,
-    required this.role,
+    Set<UserRole> roles = const {},
     required this.createdAt,
-  });
+  }) : roles = Set.unmodifiable(roles);
 
   /// Firestore belge kimliği (`users/{id}`). Belge alanlarına yazılmaz.
   final String id;
@@ -38,11 +44,19 @@ class AppUser {
   final String email;
   final String tcNo;
   final String phone;
-  final UserRole role;
+  final Set<UserRole> roles;
   final DateTime createdAt;
 
-  bool get isLandlord => role == UserRole.landlord;
-  bool get isTenant => role == UserRole.tenant;
+  bool get isLandlord => roles.contains(UserRole.landlord);
+  bool get isTenant => roles.contains(UserRole.tenant);
+  bool get hasBothRoles => isLandlord && isTenant;
+
+  /// Henüz rol seçmemiş kullanıcı (yeni kayıt).
+  bool get needsRoleSelection => roles.isEmpty;
+
+  /// Rolleri, enum sırasıyla (önce ev sahibi) liste olarak döndürür.
+  List<UserRole> get sortedRoles =>
+      UserRole.values.where(roles.contains).toList();
 
   factory AppUser.fromMap(String id, Map<String, dynamic> map) {
     return AppUser(
@@ -51,7 +65,9 @@ class AppUser {
       email: map['email'] as String,
       tcNo: map['tcNo'] as String,
       phone: map['phone'] as String,
-      role: UserRole.fromValue(map['role'] as String),
+      roles: (map['roles'] as List? ?? const [])
+          .map((value) => UserRole.fromValue(value as String))
+          .toSet(),
       createdAt: _parseDate(map['createdAt']),
     );
   }
@@ -64,13 +80,26 @@ class AppUser {
       'email': email,
       'tcNo': tcNo,
       'phone': phone,
-      'role': role.value,
+      'roles': sortedRoles.map((role) => role.value).toList(),
       'createdAt': createdAt,
     };
   }
 
-  /// Firebase'e geçildiğinde burada `Timestamp` dönüşümü de eklenecek.
+  AppUser copyWith({Set<UserRole>? roles}) {
+    return AppUser(
+      id: id,
+      fullName: fullName,
+      email: email,
+      tcNo: tcNo,
+      phone: phone,
+      roles: roles ?? this.roles,
+      createdAt: createdAt,
+    );
+  }
+
+  /// Firestore `Timestamp`, `DateTime` (mock) ve ISO metin kabul edilir.
   static DateTime _parseDate(Object? value) {
+    if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
     if (value is String) return DateTime.parse(value);
     throw ArgumentError('Unsupported createdAt value: $value');

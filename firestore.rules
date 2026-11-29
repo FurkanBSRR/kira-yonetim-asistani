@@ -1,0 +1,165 @@
+rules_version = '2';
+
+// Kira Asistanı — Cloud Firestore güvenlik kuralları (Faz 1)
+//
+// İlkeler:
+// - Kişisel veri koruması: herkes yalnızca kendi `users` belgesini okur.
+//   TC kimlik numaraları başka hiçbir kullanıcıya açılmaz.
+// - TC benzersizliği: `tcIndex/{tcNo}` belgesi yalnızca bir kez
+//   oluşturulabilir (okuma, güncelleme, silme kapalı). Kayıt sırasında
+//   `users/{uid}` ile aynı toplu yazmada (batch) oluşturulmak zorundadır.
+// - Bir kullanıcı hem ev sahibi hem kiracı olabilir (`roles` listesi).
+//   Roller kayıttan sonra seçilir ve yalnızca eklenebilir, kaldırılamaz.
+// - Sözleşmeyi yalnızca ev sahibi rolü olan oluşturur ve yalnızca taslakken
+//   düzenler; kimse kendisiyle sözleşme yapamaz.
+// - Kiracı yalnızca kendi e-postasına gönderilmiş, taslak OLMAYAN
+//   sözleşmeleri görür.
+// - Hiçbir belge istemciden silinemez.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------------
+    // Yardımcı fonksiyonlar
+    // ---------------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function tcIndexPath(tcNo) {
+      return /databases/$(database)/documents/tcIndex/$(tcNo);
+    }
+
+    function isLandlord() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && 'landlord' in get(userPath(request.auth.uid)).data.roles;
+    }
+
+    // ---------------------------------------------------------------------
+    // users/{userId}
+    // ---------------------------------------------------------------------
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['fullName', 'email', 'tcNo', 'phone', 'roles', 'createdAt'])
+        && data.keys().hasOnly(['fullName', 'email', 'tcNo', 'phone', 'roles', 'createdAt'])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.email is string
+        && data.tcNo is string && data.tcNo.matches('^[1-9][0-9]{10}$')
+        && data.phone is string && data.phone.size() <= 20
+        && data.roles is list && data.roles.size() <= 2
+        && data.roles.toSet().hasOnly(['landlord', 'tenant'])
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow read: if isSelf(userId);
+
+      // Profil, Auth hesabındaki e-postayla açılır ve aynı batch'te
+      // kendisine ait tcIndex kaydı oluşturulmalıdır.
+      allow create: if isSelf(userId)
+        && isValidUser(request.resource.data)
+        && request.resource.data.email == request.auth.token.email
+        && existsAfter(tcIndexPath(request.resource.data.tcNo))
+        && getAfter(tcIndexPath(request.resource.data.tcNo)).data.uid == userId;
+
+      // E-posta ve TC sonradan değiştirilemez. Roller yalnızca eklenebilir:
+      // yeni liste eski rollerin hepsini içermek zorundadır.
+      allow update: if isSelf(userId)
+        && isValidUser(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'roles'])
+        && request.resource.data.roles.toSet().hasAll(resource.data.roles.toSet());
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // tcIndex/{tcNo}  — yalnızca TC benzersizliği için, içinde sadece uid
+    // ---------------------------------------------------------------------
+
+    match /tcIndex/{tcNo} {
+      // Belge zaten varsa yazma "update" sayılır ve reddedilir; böylece aynı
+      // TC ile ikinci kayıt engellenir.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(userPath(request.auth.uid)).data.tcNo == tcNo;
+
+      allow read, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // contracts/{contractId}
+    // ---------------------------------------------------------------------
+
+    function isValidContract(data) {
+      return data.keys().hasAll([
+          'landlordId', 'tenantEmail', 'propertyAddress', 'propertyType',
+          'monthlyRent', 'yearlyRent', 'depositAmount', 'landlordIban',
+          'paymentMethod', 'paymentDay', 'startDate', 'endDate',
+          'inventoryList', 'specialTerms', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'landlordId', 'tenantId', 'tenantEmail', 'propertyAddress',
+          'propertyType', 'daskPolicyNo', 'monthlyRent', 'yearlyRent',
+          'depositAmount', 'landlordIban', 'paymentMethod', 'paymentDay',
+          'startDate', 'endDate', 'inventoryList', 'specialTerms', 'status',
+          'landlordSignUrl', 'tenantSignUrl', 'createdAt'])
+        && data.tenantEmail is string && data.tenantEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.propertyAddress is string && data.propertyAddress.size() > 0
+        && data.propertyType in ['apartment', 'detachedHouse', 'villa', 'office', 'shop']
+        && data.monthlyRent is number && data.monthlyRent > 0
+        && data.yearlyRent is number
+        // Türk Borçlar Kanunu: depozito en fazla 3 aylık kira.
+        && data.depositAmount is number && data.depositAmount >= 0
+        && data.depositAmount <= data.monthlyRent * 3
+        && data.landlordIban is string && data.landlordIban.matches('^TR[0-9]{24}$')
+        && data.paymentMethod in ['bankTransfer', 'cash']
+        && data.paymentDay is int && data.paymentDay >= 1 && data.paymentDay <= 28
+        && data.startDate is timestamp && data.endDate is timestamp
+        && data.endDate > data.startDate
+        && data.inventoryList is list && data.specialTerms is list
+        && data.createdAt is timestamp;
+    }
+
+    match /contracts/{contractId} {
+      allow read: if signedIn() && (
+        resource.data.landlordId == request.auth.uid
+        || (resource.data.tenantEmail == request.auth.token.email
+            && resource.data.status in ['pending', 'active', 'expired'])
+      );
+
+      // Yalnızca ev sahibi, kendi adına, taslak veya kiracıya gönderilmiş
+      // olarak oluşturur. İmza ve kiracı alanları Faz 2'de doldurulur.
+      allow create: if isLandlord()
+        && request.resource.data.landlordId == request.auth.uid
+        && request.resource.data.tenantEmail != request.auth.token.email
+        && request.resource.data.status in ['draft', 'pending']
+        && request.resource.data.get('tenantId', null) == null
+        && request.resource.data.get('landlordSignUrl', null) == null
+        && request.resource.data.get('tenantSignUrl', null) == null
+        && isValidContract(request.resource.data);
+
+      // Ev sahibi yalnızca TASLAĞI düzenleyebilir (gönderilen, aktif ve
+      // süresi dolan sözleşmeler kilitli). Faz 2'de imza akışı eklenecek.
+      allow update: if signedIn()
+        && resource.data.landlordId == request.auth.uid
+        && resource.data.status == 'draft'
+        && request.resource.data.landlordId == resource.data.landlordId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.tenantEmail != request.auth.token.email
+        && request.resource.data.status in ['draft', 'pending']
+        && isValidContract(request.resource.data);
+
+      allow delete: if false;
+    }
+  }
+}

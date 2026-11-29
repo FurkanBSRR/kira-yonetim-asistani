@@ -47,26 +47,26 @@ void main() {
     expect(find.text('E-posta adresi veya şifre hatalı.'), findsOneWidget);
   });
 
-  testWidgets('Kayıt formu boş gönderilince rol ve alan hataları görünür', (
+  testWidgets('Kayıt formu boş gönderilince alan hataları görünür', (
     tester,
   ) async {
     await pumpApp(tester);
     await tapVisible(tester, find.byKey(const Key('login_register_link')));
+
+    // Kayıtta artık rol seçimi yok.
+    expect(find.byKey(const Key('role_landlord')), findsNothing);
     await tapVisible(tester, find.byKey(const Key('register_submit')));
 
-    expect(
-      find.text('Lütfen rolünüzü seçin: Ev Sahibi veya Kiracı.'),
-      findsOneWidget,
-    );
     expect(find.text('Ad soyad alanı zorunludur.'), findsOneWidget);
     expect(find.text('TC kimlik numarası zorunludur.'), findsOneWidget);
   });
 
-  testWidgets('Geçerli kayıt sonrası ana ekrana geçilir', (tester) async {
+  testWidgets('Kayıt sonrası rol seçilir ve ana ekrana geçilir', (
+    tester,
+  ) async {
     await pumpApp(tester);
     await tapVisible(tester, find.byKey(const Key('login_register_link')));
 
-    await tapVisible(tester, find.byKey(const Key('role_tenant')));
     await tester.enterText(
       find.byKey(const Key('register_full_name')),
       'Elif Arslan',
@@ -93,10 +93,57 @@ void main() {
     );
     await tapVisible(tester, find.byKey(const Key('register_submit')));
 
+    // İlk giriş: rol seçim ekranı. Seçim yapmadan devam edilemez.
+    expect(find.text('Hoş geldiniz, Elif'), findsOneWidget);
+    final Finder submit = find.byKey(const Key('role_selection_submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+
+    await tapVisible(tester, find.byKey(const Key('role_tenant')));
+    await tapVisible(tester, submit);
+
     expect(find.text('Sözleşmelerim'), findsOneWidget);
     expect(find.text('Merhaba, Elif'), findsOneWidget);
     expect(find.text('Kiracı'), findsOneWidget);
     expect(find.textContaining('elif.arslan@example.com'), findsOneWidget);
+    // Tek rollü kullanıcıda geçiş butonu yok, kiracı "Yeni Sözleşme" görmez.
+    expect(find.byKey(const Key('home_role_switch')), findsNothing);
+    expect(find.byKey(const Key('home_new_contract')), findsNothing);
+
+    // Sonradan ev sahibi rolü eklenir ve görünüm ev sahibine geçer.
+    await tapVisible(tester, find.byKey(const Key('home_menu')));
+    await tapVisible(tester, find.byKey(const Key('home_add_role_landlord')));
+    await tapVisible(tester, find.byKey(const Key('home_add_role_confirm')));
+
+    expect(find.text('Ev Sahibi rolü hesabınıza eklendi.'), findsOneWidget);
+    expect(find.byKey(const Key('home_role_switch')), findsOneWidget);
+    expect(find.byKey(const Key('home_new_contract')), findsOneWidget);
+    // İki rolü olan kullanıcıda menü (eklenecek rol kalmadığı için) gizlenir.
+    expect(find.byKey(const Key('home_menu')), findsNothing);
+  });
+
+  testWidgets('İki rollü kullanıcı Ev Sahibi ve Kiracı görünümü arasında '
+      'geçer', (tester) async {
+    await pumpApp(tester);
+    await signInAs(tester, 'ahmet.yilmaz@example.com');
+
+    // Varsayılan görünüm: Ev Sahibi.
+    expect(find.byKey(const Key('home_role_switch')), findsOneWidget);
+    expect(find.byKey(const Key('home_new_contract')), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('home_role_tenant')));
+    expect(find.byKey(const Key('home_new_contract')), findsNothing);
+    expect(
+      find.textContaining('Size gönderilmiş bir sözleşme bulunmuyor'),
+      findsOneWidget,
+    );
+
+    // Çıkış yapıp tekrar girince son görünüm (Kiracı) hatırlanır.
+    await tapVisible(tester, find.byKey(const Key('home_sign_out')));
+    await signInAs(tester, 'ahmet.yilmaz@example.com');
+    expect(find.byKey(const Key('home_new_contract')), findsNothing);
+
+    await tapVisible(tester, find.byKey(const Key('home_role_landlord')));
+    expect(find.byKey(const Key('home_new_contract')), findsOneWidget);
   });
 
   test('Örnek sözleşmeler depozito sınırına uyar (en fazla 3 aylık kira)', () {

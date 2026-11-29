@@ -26,7 +26,7 @@ lib/
 │   ├── services/          # PDF üretici, bildirim servisi, Firebase Storage yardımcıları
 │   └── utils/             # Form doğrulayıcıları (TC kimlik no, e-posta, telefon, IBAN) ve ortak yardımcı fonksiyonlar
 ├── features/
-│   ├── auth/              # Giriş, kayıt, rol seçimi (landlord/tenant)
+│   ├── auth/              # Giriş, kayıt, girişten sonra rol seçimi (landlord ve/veya tenant)
 │   ├── contracts/         # Adım adım sözleşme sihirbazı, imza, kilitleme, taahhütname
 │   ├── payments/          # Aylık kira periyotları, dekont yükleme ve 'Ödendi' onayı
 │   └── calculator/        # Zam hesaplayıcı ve sözleşme bitiş/fesih hatırlatıcıları
@@ -42,10 +42,11 @@ Kodlamada aşağıdaki kuralları mutlaka uygula:
 - **Hatırlatıcılar ve Zam Bilgisi:** Bitişe 1 ay kala bildirim planla; kiracıya 15 günlük fesih bildirimi kuralını hatırlatan bilgi notu göster. Zam hesaplayıcıda artışın yılda bir kez yapılabileceğine ve yasal üst sınırın TÜFE 12 aylık ortalaması olduğuna dair bilgi kartı ekle.
 
 ## 6. Firestore Veritabanı Şeması (Değiştirme)
-- `users/{userId}`: `fullName`, `email`, `tcNo`, `phone`, `role` ('landlord' | 'tenant'), `createdAt`
+- `users/{userId}`: `fullName`, `email`, `tcNo`, `phone`, `roles` (liste: 'landlord' ve/veya 'tenant'), `createdAt` — bir kullanıcı hem ev sahibi hem kiracı olabilir. Roller kayıtta değil, ilk girişte seçilir; sonradan yalnızca eklenebilir (ekip kararı, 29.11.2026). İki rollü kullanıcı ana ekranda Ev Sahibi | Kiracı görünümü arasında geçer.
 - `contracts/{contractId}`: `landlordId`, `tenantId`, `tenantEmail`, `propertyAddress`, `propertyType`, `daskPolicyNo`, `monthlyRent`, `yearlyRent`, `depositAmount`, `landlordIban`, `paymentMethod`, `paymentDay`, `startDate`, `endDate`, `inventoryList`, `specialTerms`, `status` ('draft' | 'pending' | 'active' | 'expired'), `landlordSignUrl`, `tenantSignUrl`, `createdAt`
 - `contracts/{contractId}/payments/{monthId}`: `dueDate`, `amount`, `status` ('unpaid' | 'pending' | 'paid'), `receiptUrl`, `paidAt`
 - `eviction_commitments/{id}`: `contractId`, `evictionDate`, `commitmentDate`, `tenantSignUrl`, `createdAt`
+- `tcIndex/{tcNo}`: `uid` — yalnızca TC benzersizliği için (ekip kararı, 29.11.2026). Kayıtta `users/{uid}` ile aynı batch'te oluşturulur; kurallar okumayı, güncellemeyi ve silmeyi kapatır.
 
 ## 7. Aşamalı Geliştirme Planı
 Kullanıcı açıkça bir sonraki faza geçildiğini söylemedikçe yalnızca aktif fazın görevlerini yap. Her fazda **önce sahte (mock) verilerle arayüzü (UI)** tamamla, onaylandıktan sonra **Firebase bağlantısını** kur:

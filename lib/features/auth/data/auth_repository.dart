@@ -17,15 +17,21 @@ abstract class AuthRepository {
   Future<AppUser> signIn({required String email, required String password});
 
   /// Yeni hesap oluşturur ve kullanıcıyı otomatik olarak oturum açmış duruma
-  /// getirir (Firebase davranışı). Başarısız olursa [AuthException] fırlatır.
+  /// getirir (Firebase davranışı). Hesap rolsüz açılır; roller giriş
+  /// sonrasında [addRoles] ile seçilir. Başarısız olursa [AuthException]
+  /// fırlatır.
   Future<AppUser> register({
     required String fullName,
     required String email,
     required String password,
     required String tcNo,
     required String phone,
-    required UserRole role,
   });
+
+  /// Oturumdaki kullanıcıya rol ekler (var olanlar korunur; roller
+  /// kaldırılamaz) ve güncel kullanıcıyı döndürür. Oturum durumu akışı da
+  /// güncel kullanıcıyı yayınlar.
+  Future<AppUser> addRoles(Set<UserRole> roles);
 
   /// Oturumu kapatır.
   Future<void> signOut();

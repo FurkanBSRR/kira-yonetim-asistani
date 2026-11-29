@@ -20,7 +20,6 @@ void main() {
       password: password,
       tcNo: tcNo,
       phone: '+90 530 000 00 00',
-      role: UserRole.tenant,
     );
   }
 
@@ -30,7 +29,7 @@ void main() {
       password: MockAuthRepository.demoPassword,
     );
     expect(user.fullName, 'Ahmet Yılmaz');
-    expect(user.role, UserRole.landlord);
+    expect(user.roles, {UserRole.landlord, UserRole.tenant});
     expect(repository.currentUser, user);
   });
 
@@ -112,8 +111,39 @@ void main() {
       'email',
       'tcNo',
       'phone',
-      'role',
+      'roles',
       'createdAt',
     });
+  });
+
+  test('yeni hesap rolsüz açılır ve rol seçimi gerekir', () async {
+    final user = await registerSample();
+    expect(user.roles, isEmpty);
+    expect(user.needsRoleSelection, isTrue);
+  });
+
+  test('roller eklenir, var olanlar korunur ve iki kez eklenmez', () async {
+    await registerSample();
+
+    final tenant = await repository.addRoles({UserRole.tenant});
+    expect(tenant.roles, {UserRole.tenant});
+
+    final both = await repository.addRoles({
+      UserRole.landlord,
+      UserRole.tenant,
+    });
+    expect(both.roles, {UserRole.landlord, UserRole.tenant});
+    expect(both.hasBothRoles, isTrue);
+    expect(both.toMap()['roles'], ['landlord', 'tenant']);
+    expect(repository.currentUser?.roles, both.roles);
+  });
+
+  test('boş rol seçimi ve oturumsuz rol ekleme reddedilir', () async {
+    await expectLater(
+      repository.addRoles({UserRole.tenant}),
+      throwsA(isA<AuthException>()),
+    );
+    await registerSample();
+    await expectLater(repository.addRoles({}), throwsA(isA<AuthException>()));
   });
 }

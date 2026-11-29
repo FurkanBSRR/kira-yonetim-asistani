@@ -86,7 +86,6 @@ class MockAuthRepository implements AuthRepository {
     required String password,
     required String tcNo,
     required String phone,
-    required UserRole role,
   }) async {
     await Future<void>.delayed(delay);
 
@@ -114,7 +113,6 @@ class MockAuthRepository implements AuthRepository {
       email: normalizedEmail,
       tcNo: tcNo,
       phone: phone,
-      role: role,
       createdAt: DateTime.now(),
     );
 
@@ -122,6 +120,29 @@ class MockAuthRepository implements AuthRepository {
     _passwords[normalizedEmail] = password;
     _setCurrentUser(user);
     return user;
+  }
+
+  @override
+  Future<AppUser> addRoles(Set<UserRole> roles) async {
+    await Future<void>.delayed(delay);
+
+    final AppUser? current = _currentUser;
+    if (current == null) {
+      throw const AuthException(
+        'Oturumunuz kapalı. Lütfen tekrar giriş yapın.',
+      );
+    }
+    if (roles.isEmpty) {
+      throw const AuthException('Lütfen en az bir rol seçin.');
+    }
+
+    final AppUser updated = current.copyWith(
+      roles: {...current.roles, ...roles},
+    );
+    final int index = _users.indexWhere((u) => u.id == current.id);
+    if (index != -1) _users[index] = updated;
+    _setCurrentUser(updated);
+    return updated;
   }
 
   @override

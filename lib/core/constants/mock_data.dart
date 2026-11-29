@@ -58,7 +58,8 @@ class MockData {
       'email': 'ahmet.yilmaz@example.com',
       'tcNo': '12345678950',
       'phone': '+90 532 111 22 33',
-      'role': 'landlord',
+      // Hem ev sahibi hem kiracı: rol geçişini denemek için.
+      'roles': ['landlord', 'tenant'],
       'createdAt': DateTime(2025, 1, 10, 9, 30),
     },
     {
@@ -67,7 +68,7 @@ class MockData {
       'email': 'ayse.kaya@example.com',
       'tcNo': '23456789138',
       'phone': '+90 541 222 33 44',
-      'role': 'landlord',
+      'roles': ['landlord'],
       'createdAt': DateTime(2025, 4, 2, 14, 15),
     },
     {
@@ -76,7 +77,7 @@ class MockData {
       'email': 'mehmet.demir@example.com',
       'tcNo': '34567891238',
       'phone': '+90 555 333 44 55',
-      'role': 'tenant',
+      'roles': ['tenant'],
       'createdAt': DateTime(2025, 2, 18, 11, 0),
     },
     {
@@ -85,7 +86,7 @@ class MockData {
       'email': 'zeynep.sahin@example.com',
       'tcNo': '45678912316',
       'phone': '+90 505 444 55 66',
-      'role': 'tenant',
+      'roles': ['tenant'],
       'createdAt': DateTime(2025, 6, 5, 16, 45),
     },
     {
@@ -94,7 +95,7 @@ class MockData {
       'email': 'emre.ozturk@example.com',
       'tcNo': '56789123416',
       'phone': '+90 533 555 66 77',
-      'role': 'tenant',
+      'roles': ['tenant'],
       'createdAt': DateTime(2026, 10, 20, 10, 20),
     },
   ];

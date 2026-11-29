@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 /// Sözleşme durum akışı: draft → pending → active → expired.
 enum ContractStatus {
   draft('draft', 'Taslak'),
@@ -196,8 +198,9 @@ class Contract {
     );
   }
 
-  /// Firebase'e geçildiğinde burada `Timestamp` dönüşümü de eklenecek.
+  /// Firestore `Timestamp`, `DateTime` (mock) ve ISO metin kabul edilir.
   static DateTime _parseDate(Object? value) {
+    if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
     if (value is String) return DateTime.parse(value);
     throw ArgumentError('Unsupported date value: $value');

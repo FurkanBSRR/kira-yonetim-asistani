@@ -1,11 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/mock_data.dart';
 import '../../../core/utils/validators.dart';
-import '../data/mock_auth_repository.dart';
-import '../domain/app_user.dart';
 import '../providers/auth_providers.dart';
 import 'register_screen.dart';
 
@@ -39,13 +35,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
-  }
-
-  void _fillDemoAccount(String email) {
-    setState(() {
-      _emailController.text = email;
-      _passwordController.text = MockAuthRepository.demoPassword;
-    });
   }
 
   void _openRegister() {
@@ -168,71 +157,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ],
                     ),
-                    if (kDebugMode) ...[
-                      const SizedBox(height: 24),
-                      _DemoAccountsCard(
-                        onSelected: isLoading ? null : _fillDemoAccount,
-                      ),
-                    ],
                   ],
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Yalnızca debug modunda görünen, örnek hesapları tek tıkla dolduran kart.
-class _DemoAccountsCard extends StatelessWidget {
-  const _DemoAccountsCard({required this.onSelected});
-
-  final ValueChanged<String>? onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text(
-                'Demo hesaplar (yalnızca geliştirme)',
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Şifre: ${MockAuthRepository.demoPassword}',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-            for (final Map<String, dynamic> user in MockData.users)
-              ListTile(
-                dense: true,
-                leading: Icon(
-                  user['role'] == 'landlord'
-                      ? Icons.home_work_outlined
-                      : Icons.person_outline,
-                ),
-                title: Text(user['fullName'] as String),
-                subtitle: Text(
-                  '${UserRole.fromValue(user['role'] as String).label} • ${user['email']}',
-                ),
-                onTap: onSelected == null
-                    ? null
-                    : () => onSelected!(user['email'] as String),
-              ),
-          ],
         ),
       ),
     );

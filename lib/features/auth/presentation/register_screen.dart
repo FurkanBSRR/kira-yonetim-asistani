@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/validators.dart';
-import '../domain/app_user.dart';
 import '../providers/auth_providers.dart';
-import 'widgets/role_selector_field.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -24,7 +22,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final TextEditingController _confirmPasswordController =
       TextEditingController();
 
-  UserRole? _selectedRole;
   bool _obscurePassword = true;
 
   @override
@@ -51,7 +48,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           tcNo: _tcNoController.text.trim(),
           // Doğrulayıcı geçtiği için normalize sonucu null olamaz.
           phone: Validators.normalizePhone(_phoneController.text)!,
-          role: _selectedRole!,
         );
   }
 
@@ -87,10 +83,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    RoleSelectorField(
-                      key: const Key('register_role'),
-                      enabled: !isLoading,
-                      onChanged: (role) => setState(() => _selectedRole = role),
+                    Text(
+                      'Ev sahibi mi, kiracı mı olduğunuzu kayıttan sonra '
+                      'seçeceksiniz; ikisini birden de seçebilirsiniz.',
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 24),
                     TextFormField(
