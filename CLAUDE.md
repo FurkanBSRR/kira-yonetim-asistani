@@ -57,3 +57,10 @@ Kullanıcı açıkça bir sonraki faza geçildiğini söylemedikçe yalnızca ak
 ## 8. Kalite ve Hata Önleme Kuralları
 - **PDF Türkçe Karakter:** `pdf` paketi varsayılan fontta Türkçe karakter desteklemez; her zaman `printing` üzerinden Google Fonts (ör. Roboto veya OpenSans) yükleyerek kullan.
 - **Taşma ve Hata Yönetimi:** Tüm form ekranlarını kaydırılabilir (`SingleChildScrollView` / `ListView`) yap ki klavye açıldığında overflow hatası oluşmasın. Tüm Firebase işlemlerini `try-catch` içine alıp anlaşılır Türkçe `SnackBar` mesajları göster.
+
+## 9. Faz 2 Kararları (ekip kararı, 30.11.2026)
+- **İmza sırası:** Önce kiracı, sonra ev sahibi imzalar. Kiracı imzaladıktan sonra sözleşmenin hiçbir maddesi değiştirilemez; ev sahibi yalnızca kendi imzasını ekleyebilir. Bu kural Firestore güvenlik kurallarında uygulanacak ve REST testleriyle kanıtlanacak.
+- **"Geri çek":** Kiracı henüz imzalamadıysa ev sahibi `pending` sözleşmeyi `draft` durumuna döndürebilir.
+- **Ret akışı ertelendi:** Kiracı imzaladıktan sonra ev sahibi imzalamazsa sözleşme `pending` durumunda kalır.
+- **İmza dosyalarının saklanması:** Firestore'da base64 `data:` adresi mi yoksa Firebase Storage mı kullanılacağına Faz 2'nin Firebase adımında karar verilecek. İmza kaydetme `SignatureStore` arayüzünün arkasında olacak; imzayı gösteren kod hem `data:` hem `https:` adreslerini destekleyecek.
+- **Önerilen, henüz onaylanmamış alanlar:** `tenantSignedAt` / `landlordSignedAt`. Onaylanmadan şemaya ve koda eklenmeyecek.
