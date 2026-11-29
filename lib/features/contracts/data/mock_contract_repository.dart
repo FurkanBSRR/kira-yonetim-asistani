@@ -59,12 +59,7 @@ class MockContractRepository implements ContractRepository {
     if (index == -1) {
       throw const ContractException('Güncellenecek sözleşme bulunamadı.');
     }
-    final ContractStatus current = _contracts[index].status;
-    if (current == ContractStatus.active || current == ContractStatus.expired) {
-      throw const ContractException(
-        'Bu sözleşme kilitli olduğu için düzenlenemez.',
-      );
-    }
+    checkContractEditable(_contracts[index].status);
     checkContractBusinessRules(contract);
 
     _contracts[index] = contract;

@@ -74,15 +74,9 @@ class FirebaseContractRepository implements ContractRepository {
         if (!current.exists) {
           throw const ContractException('Güncellenecek sözleşme bulunamadı.');
         }
-        final ContractStatus status = ContractStatus.fromValue(
-          current.data()!['status'] as String,
+        checkContractEditable(
+          ContractStatus.fromValue(current.data()!['status'] as String),
         );
-        if (status == ContractStatus.active ||
-            status == ContractStatus.expired) {
-          throw const ContractException(
-            'Bu sözleşme kilitli olduğu için düzenlenemez.',
-          );
-        }
         transaction.set(doc, contract.toMap());
       });
       return contract;

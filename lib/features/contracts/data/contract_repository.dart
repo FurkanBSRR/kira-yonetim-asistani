@@ -16,7 +16,9 @@ abstract class ContractRepository {
   Future<Contract> createContract(Contract contract);
 
   /// Var olan sözleşmeyi günceller (taslak düzenleme, Faz 2'de imza ve
-  /// durum değişiklikleri). Aktif veya süresi dolmuş sözleşmeler kilitlidir.
+  /// durum değişiklikleri). Yalnızca taslaklar düzenlenebilir: kiracıya
+  /// gönderilmiş, aktif veya süresi dolmuş sözleşmeler kilitlidir
+  /// (bkz. [checkContractEditable]).
   Future<Contract> updateContract(Contract contract);
 }
 
@@ -29,6 +31,30 @@ class ContractException implements Exception {
 
   @override
   String toString() => 'ContractException: $message';
+}
+
+/// Kiracıya gönderilmiş sözleşme düzenlenmeye çalışıldığında gösterilir.
+const String pendingContractLockedMessage =
+    'Bu sözleşme kiracıya gönderildiği için düzenlenemez.';
+
+/// Aktif veya süresi dolmuş sözleşme düzenlenmeye çalışıldığında gösterilir.
+const String activeContractLockedMessage =
+    'Bu sözleşme kilitli olduğu için düzenlenemez.';
+
+/// Kayıttaki [currentStatus] düzenlemeye izin vermiyorsa Türkçe mesajlı
+/// [ContractException] fırlatır. Yalnızca taslaklar düzenlenebilir; aynı
+/// kural `firestore.rules` içinde de uygulanır. Böylece kullanıcı genel bir
+/// yetki hatası yerine anlaşılır bir mesaj görür.
+void checkContractEditable(ContractStatus currentStatus) {
+  switch (currentStatus) {
+    case ContractStatus.draft:
+      return;
+    case ContractStatus.pending:
+      throw const ContractException(pendingContractLockedMessage);
+    case ContractStatus.active:
+    case ContractStatus.expired:
+      throw const ContractException(activeContractLockedMessage);
+  }
 }
 
 /// Arayüz doğrulamasına ek olarak veri katmanında da mevzuat kurallarını

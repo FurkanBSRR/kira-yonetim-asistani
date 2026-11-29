@@ -100,10 +100,76 @@ void main() {
         isA<ContractException>().having(
           (e) => e.message,
           'message',
-          'Bu sözleşme kilitli olduğu için düzenlenemez.',
+          activeContractLockedMessage,
         ),
       ),
     );
+  });
+
+  test(
+    'kiracıya gönderilmiş (pending) sözleşme kilitlidir, güncellenemez',
+    () async {
+      final pending =
+          (await repository.watchLandlordContracts('user_landlord_001').first)
+              .firstWhere((c) => c.id == 'contract_003');
+      expect(pending.status, ContractStatus.pending);
+
+      await expectLater(
+        repository.updateContract(
+          pending.copyWith(status: ContractStatus.draft),
+        ),
+        throwsA(
+          isA<ContractException>().having(
+            (e) => e.message,
+            'message',
+            'Bu sözleşme kiracıya gönderildiği için düzenlenemez.',
+          ),
+        ),
+      );
+
+      // Reddedilen güncelleme kaydı değiştirmemiş olmalı.
+      final after =
+          (await repository.watchLandlordContracts('user_landlord_001').first)
+              .firstWhere((c) => c.id == 'contract_003');
+      expect(after.status, ContractStatus.pending);
+    },
+  );
+
+  group('checkContractEditable (mock ve Firebase deposunun ortak kilidi)', () {
+    test('taslak düzenlenebilir', () {
+      expect(
+        () => checkContractEditable(ContractStatus.draft),
+        returnsNormally,
+      );
+    });
+
+    test('pending için kiracıya gönderildi mesajı', () {
+      expect(
+        () => checkContractEditable(ContractStatus.pending),
+        throwsA(
+          isA<ContractException>().having(
+            (e) => e.message,
+            'message',
+            pendingContractLockedMessage,
+          ),
+        ),
+      );
+    });
+
+    for (final status in [ContractStatus.active, ContractStatus.expired]) {
+      test('${status.value} için kilitli mesajı', () {
+        expect(
+          () => checkContractEditable(status),
+          throwsA(
+            isA<ContractException>().having(
+              (e) => e.message,
+              'message',
+              activeContractLockedMessage,
+            ),
+          ),
+        );
+      });
+    }
   });
 
   test('depozito sınırı veri katmanında da uygulanır', () async {
