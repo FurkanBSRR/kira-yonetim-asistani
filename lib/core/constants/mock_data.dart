@@ -167,6 +167,8 @@ class MockData {
       'tenantSignUrl': 'https://example.com/signatures/contract_001_tenant.png',
       'tenantSignedAt': DateTime(2026, 2, 21, 10, 15),
       'landlordSignedAt': DateTime(2026, 2, 21, 19, 40),
+      ...partyInfo('landlord', landlordAhmetId),
+      ...partyInfo('tenant', tenantMehmetId),
       'createdAt': DateTime(2026, 2, 20, 13, 10),
     },
     // 2) Aktif sözleşme: bitişine 1 aydan az kalmış (hatırlatıcı testi için).
@@ -199,6 +201,8 @@ class MockData {
       'tenantSignUrl': 'https://example.com/signatures/contract_002_tenant.png',
       'tenantSignedAt': DateTime(2025, 12, 16, 9, 5),
       'landlordSignedAt': DateTime(2025, 12, 16, 14, 30),
+      ...partyInfo('landlord', landlordAyseId),
+      ...partyInfo('tenant', tenantZeynepId),
       'createdAt': DateTime(2025, 12, 15, 10, 0),
     },
     // 3) İmza bekleyen sözleşme: kiracıya gönderildi, henüz kimse
@@ -232,6 +236,7 @@ class MockData {
       'tenantSignUrl': null,
       'tenantSignedAt': null,
       'landlordSignedAt': null,
+      ...partyInfo('landlord', landlordAhmetId),
       'createdAt': DateTime(2026, 11, 25, 17, 40),
     },
     // 4) Taslak sözleşme: henüz kiracı atanmadı, imza yok.
@@ -259,6 +264,7 @@ class MockData {
       'tenantSignUrl': null,
       'tenantSignedAt': null,
       'landlordSignedAt': null,
+      ...partyInfo('landlord', landlordAhmetId),
       'createdAt': DateTime(2026, 11, 28, 20, 5),
     },
     // 5) Süresi dolmuş sözleşme.
@@ -290,6 +296,8 @@ class MockData {
       'tenantSignUrl': 'https://example.com/signatures/contract_005_tenant.png',
       'tenantSignedAt': DateTime(2025, 1, 21, 11, 0),
       'landlordSignedAt': DateTime(2025, 1, 22, 8, 45),
+      ...partyInfo('landlord', landlordAyseId),
+      ...partyInfo('tenant', tenantMehmetId),
       'createdAt': DateTime(2025, 1, 20, 9, 0),
     },
     // 6) İmza bekleyen sözleşme: kiracı imzaladı, ev sahibinin imzası
@@ -323,9 +331,23 @@ class MockData {
       'tenantSignUrl': sampleTenantSignatureDataUrl,
       'tenantSignedAt': DateTime(2026, 11, 29, 18, 20),
       'landlordSignedAt': null,
+      ...partyInfo('landlord', landlordAhmetId),
+      ...partyInfo('tenant', tenantMehmetId),
       'createdAt': DateTime(2026, 11, 27, 12, 30),
     },
   ];
+
+  /// Sözleşmeye kopyalanan taraf bilgileri (`landlordName`,
+  /// `landlordTcNo`, `landlordPhone` veya `tenant…`): [users] listesindeki
+  /// profilden üretilir, böylece mock veriler kendi içinde tutarlı kalır.
+  static Map<String, dynamic> partyInfo(String party, String userId) {
+    final Map<String, dynamic> user = userById(userId)!;
+    return {
+      '${party}Name': user['fullName'],
+      '${party}TcNo': user['tcNo'],
+      '${party}Phone': user['phone'],
+    };
+  }
 
   /// ID'ye göre kullanıcı bulur; bulunamazsa null döner.
   static Map<String, dynamic>? userById(String? userId) {

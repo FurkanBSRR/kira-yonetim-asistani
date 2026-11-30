@@ -77,6 +77,12 @@ class Contract {
     this.tenantSignUrl,
     this.tenantSignedAt,
     this.landlordSignedAt,
+    this.landlordName,
+    this.landlordTcNo,
+    this.landlordPhone,
+    this.tenantName,
+    this.tenantTcNo,
+    this.tenantPhone,
     required this.createdAt,
   }) : tenantEmail = normalizeEmail(tenantEmail),
        inventoryList = List.unmodifiable(inventoryList),
@@ -113,6 +119,20 @@ class Contract {
   /// (`FieldValue.serverTimestamp()`) yazılacak.
   final DateTime? tenantSignedAt;
   final DateTime? landlordSignedAt;
+
+  /// Ev sahibinin profilinden kopyalanan bilgiler. Her taslak kaydında ve
+  /// kiracıya gönderirken güncel profilden yeniden yazılır; `pending`
+  /// olunca sözleşme kilitlendiği için sabitlenir. Eski sözleşmelerde boş
+  /// olabilir.
+  final String? landlordName;
+  final String? landlordTcNo;
+  final String? landlordPhone;
+
+  /// Kiracının profilinden imza anında kopyalanan bilgiler. Kiracı
+  /// imzalamadıysa (veya eski sözleşmelerde) boştur.
+  final String? tenantName;
+  final String? tenantTcNo;
+  final String? tenantPhone;
   final DateTime createdAt;
 
   /// Yıllık kira her zaman aylık kiradan hesaplanır.
@@ -153,6 +173,12 @@ class Contract {
       tenantSignUrl: map['tenantSignUrl'] as String?,
       tenantSignedAt: _parseOptionalDate(map['tenantSignedAt']),
       landlordSignedAt: _parseOptionalDate(map['landlordSignedAt']),
+      landlordName: map['landlordName'] as String?,
+      landlordTcNo: map['landlordTcNo'] as String?,
+      landlordPhone: map['landlordPhone'] as String?,
+      tenantName: map['tenantName'] as String?,
+      tenantTcNo: map['tenantTcNo'] as String?,
+      tenantPhone: map['tenantPhone'] as String?,
       createdAt: _parseDate(map['createdAt']),
     );
   }
@@ -160,9 +186,10 @@ class Contract {
   /// Firestore'a yazılacak alanlar (şemadaki sırayla). `id` dahil değildir.
   ///
   /// `tenantSignedAt` / `landlordSignedAt` bilerek yazılmaz: bu tarihleri
-  /// istemci değil sunucu yazacak (`FieldValue.serverTimestamp()`). Firebase
-  /// adımında imza işlemleri bu alanları ayrıca ekleyecek; güvenlik
-  /// kurallarının `hasOnly` listesi de o adımda güncellenecek.
+  /// istemci değil sunucu yazacak (`FieldValue.serverTimestamp()`). Taraf
+  /// bilgileri (`landlordName`, `tenantTcNo` vb.) de henüz yazılmaz. Firebase
+  /// adımında bu alanlar eklenecek; güvenlik kurallarının `hasOnly` listesi
+  /// ve profil doğrulaması (`get()`) da o adımda güncellenecek.
   Map<String, dynamic> toMap() {
     return {
       'landlordId': landlordId,
@@ -198,6 +225,12 @@ class Contract {
     String? tenantSignUrl,
     DateTime? tenantSignedAt,
     DateTime? landlordSignedAt,
+    String? landlordName,
+    String? landlordTcNo,
+    String? landlordPhone,
+    String? tenantName,
+    String? tenantTcNo,
+    String? tenantPhone,
   }) {
     return Contract(
       id: id ?? this.id,
@@ -221,6 +254,12 @@ class Contract {
       tenantSignUrl: tenantSignUrl ?? this.tenantSignUrl,
       tenantSignedAt: tenantSignedAt ?? this.tenantSignedAt,
       landlordSignedAt: landlordSignedAt ?? this.landlordSignedAt,
+      landlordName: landlordName ?? this.landlordName,
+      landlordTcNo: landlordTcNo ?? this.landlordTcNo,
+      landlordPhone: landlordPhone ?? this.landlordPhone,
+      tenantName: tenantName ?? this.tenantName,
+      tenantTcNo: tenantTcNo ?? this.tenantTcNo,
+      tenantPhone: tenantPhone ?? this.tenantPhone,
       createdAt: createdAt,
     );
   }

@@ -4,6 +4,7 @@ import 'package:rental_contract_app/features/contracts/data/contract_repository.
 import 'package:rental_contract_app/features/contracts/data/mock_contract_repository.dart';
 import 'package:rental_contract_app/features/contracts/domain/contract.dart';
 
+import '../../helpers/mock_users.dart';
 import 'contract_model_test.dart' show sampleContract;
 
 void main() {
@@ -48,6 +49,7 @@ void main() {
 
     await repository.updateContract(
       draft.copyWith(status: ContractStatus.pending),
+      landlord: mockUser('user_landlord_001'),
     );
 
     final visible = await repository.watchTenantContracts(email).first;
@@ -81,6 +83,7 @@ void main() {
 
     final saved = await repository.createContract(
       sampleContract(tenantEmail: ' Yeni.Kiraci@Example.com '),
+      landlord: mockUser('user_landlord_001'),
     );
     await expectation;
 
@@ -90,7 +93,10 @@ void main() {
 
   test('bulunamayan sözleşme güncellenemez', () async {
     await expectLater(
-      repository.updateContract(sampleContract().copyWith(id: 'yok')),
+      repository.updateContract(
+        sampleContract().copyWith(id: 'yok'),
+        landlord: mockUser('user_landlord_001'),
+      ),
       throwsA(isA<ContractException>()),
     );
   });
@@ -100,7 +106,10 @@ void main() {
         (await repository.watchLandlordContracts('user_landlord_001').first)
             .firstWhere((c) => c.id == 'contract_001');
     await expectLater(
-      repository.updateContract(active.copyWith(status: ContractStatus.draft)),
+      repository.updateContract(
+        active.copyWith(status: ContractStatus.draft),
+        landlord: mockUser('user_landlord_001'),
+      ),
       throwsA(
         isA<ContractException>().having(
           (e) => e.message,
@@ -122,6 +131,7 @@ void main() {
       await expectLater(
         repository.updateContract(
           pending.copyWith(status: ContractStatus.draft),
+          landlord: mockUser('user_landlord_001'),
         ),
         throwsA(
           isA<ContractException>().having(
@@ -184,7 +194,10 @@ void main() {
       'depositAmount': 30001.0,
     });
     await expectLater(
-      repository.createContract(overLimit),
+      repository.createContract(
+        overLimit,
+        landlord: mockUser('user_landlord_001'),
+      ),
       throwsA(
         isA<ContractException>().having(
           (e) => e.message,

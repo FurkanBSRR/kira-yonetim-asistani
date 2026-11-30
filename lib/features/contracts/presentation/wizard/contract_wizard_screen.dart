@@ -96,7 +96,7 @@ class _ContractWizardScreenState extends ConsumerState<ContractWizardScreen> {
     try {
       await ref
           .read(_provider.notifier)
-          .save(status: status, landlordId: landlord.id);
+          .save(status: status, landlord: landlord);
       if (!mounted) return;
       setState(() => _allowPop = true);
       Navigator.of(context).pop(status);

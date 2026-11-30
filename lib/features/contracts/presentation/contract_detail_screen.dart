@@ -205,9 +205,35 @@ class _ContractDetailBody extends StatelessWidget {
           ],
         ),
         _Section(
+          key: const Key('detail_landlord'),
+          title: 'Ev Sahibi',
+          icon: Icons.home_work_outlined,
+          children: [
+            _Field('Ad Soyad', Formatters.orMissing(contract.landlordName)),
+            _Field('TC Kimlik No', Formatters.maskTcNo(contract.landlordTcNo)),
+            _Field('Telefon', Formatters.orMissing(contract.landlordPhone)),
+          ],
+        ),
+        _Section(
+          key: const Key('detail_tenant'),
           title: 'Kiracı',
           icon: Icons.person_outline,
-          children: [_Field('E-posta', contract.tenantEmail)],
+          children: [
+            // Kiracının ad/TC/telefonu imza anında kopyalanır.
+            if (contract.isTenantSigned) ...[
+              _Field('Ad Soyad', Formatters.orMissing(contract.tenantName)),
+              _Field('TC Kimlik No', Formatters.maskTcNo(contract.tenantTcNo)),
+              _Field('Telefon', Formatters.orMissing(contract.tenantPhone)),
+            ],
+            _Field('E-posta', contract.tenantEmail),
+            if (!contract.isTenantSigned)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: _EmptyNote(
+                  'Ad, TC kimlik no ve telefon imza sonrası görünecek.',
+                ),
+              ),
+          ],
         ),
         _Section(
           title: 'Ödeme Bilgileri',

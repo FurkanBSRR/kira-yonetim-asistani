@@ -3,6 +3,7 @@ import 'package:rental_contract_app/features/contracts/data/contract_repository.
 import 'package:rental_contract_app/features/contracts/data/mock_contract_repository.dart';
 import 'package:rental_contract_app/features/contracts/domain/contract.dart';
 
+import '../../helpers/mock_users.dart';
 import 'contract_model_test.dart' show sampleContract;
 
 const String ahmetId = 'user_landlord_001'; // ev sahibi + kiracı rolü
@@ -36,8 +37,7 @@ void main() {
 
       final afterTenant = await repository.signAsTenant(
         contractId: 'contract_003',
-        tenantId: emreId,
-        tenantEmail: '  EMRE.Ozturk@example.com ',
+        tenant: tenantProfile(emreId, '  EMRE.Ozturk@example.com '),
         signUrl: signUrl,
       );
       expect(afterTenant.status, ContractStatus.pending);
@@ -64,6 +64,7 @@ void main() {
       await expectLater(
         repository.updateContract(
           listed.copyWith(status: ContractStatus.draft),
+          landlord: mockUser(ahmetId),
         ),
         throwsMessage(activeContractLockedMessage),
       );
@@ -86,7 +87,7 @@ void main() {
       expect(signed.isTenantSigned, isTrue);
 
       await expectLater(
-        repository.updateContract(signed),
+        repository.updateContract(signed, landlord: mockUser(ahmetId)),
         throwsMessage(pendingContractLockedMessage),
       );
       await expectLater(
@@ -112,8 +113,7 @@ void main() {
       await expectLater(
         repository.signAsTenant(
           contractId: 'contract_006',
-          tenantId: mehmetId,
-          tenantEmail: mehmetEmail,
+          tenant: tenantProfile(mehmetId, mehmetEmail),
           signUrl: signUrl,
         ),
         throwsMessage(alreadySignedMessage),
@@ -126,8 +126,7 @@ void main() {
       await expectLater(
         repository.signAsTenant(
           contractId: 'contract_003',
-          tenantId: mehmetId,
-          tenantEmail: mehmetEmail,
+          tenant: tenantProfile(mehmetId, mehmetEmail),
           signUrl: signUrl,
         ),
         throwsMessage(onlyTenantCanSignMessage),
@@ -156,8 +155,7 @@ void main() {
       await expectLater(
         repository.signAsTenant(
           contractId: 'contract_004',
-          tenantId: 'user_x',
-          tenantEmail: 'kiraci.adayi@example.com',
+          tenant: tenantProfile('user_x', 'kiraci.adayi@example.com'),
           signUrl: signUrl,
         ),
         throwsMessage(contractNotOpenForSigningMessage),
@@ -165,8 +163,7 @@ void main() {
       await expectLater(
         repository.signAsTenant(
           contractId: 'contract_001',
-          tenantId: mehmetId,
-          tenantEmail: mehmetEmail,
+          tenant: tenantProfile(mehmetId, mehmetEmail),
           signUrl: signUrl,
         ),
         throwsMessage(contractNotOpenForSigningMessage),
@@ -178,15 +175,16 @@ void main() {
       // Ayşe'nin, Ahmet'e (ev sahibi + kiracı rolü) gönderdiği sözleşme.
       final draft = await repository.createContract(
         sampleContract(tenantEmail: ahmetEmail).copyWithLandlord(ayseId),
+        landlord: mockUser(ayseId),
       );
       await repository.updateContract(
         draft.copyWith(status: ContractStatus.pending),
+        landlord: mockUser(ayseId),
       );
 
       final signed = await repository.signAsTenant(
         contractId: draft.id,
-        tenantId: ahmetId,
-        tenantEmail: ahmetEmail,
+        tenant: tenantProfile(ahmetId, ahmetEmail),
         signUrl: signUrl,
       );
       expect(signed.tenantId, ahmetId);

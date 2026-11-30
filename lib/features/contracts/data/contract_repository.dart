@@ -1,4 +1,5 @@
 import '../../../core/utils/validators.dart';
+import '../../auth/domain/app_user.dart';
 import '../domain/contract.dart';
 
 /// Sözleşme verilerinin soyut arayüzü. Uygulamada
@@ -13,22 +14,31 @@ abstract class ContractRepository {
   Stream<List<Contract>> watchTenantContracts(String tenantEmail);
 
   /// Yeni sözleşme kaydeder ve kimliği atanmış halini döndürür.
-  Future<Contract> createContract(Contract contract);
+  /// [landlord] oturumdaki ev sahibinin güncel profilidir; ad, TC ve
+  /// telefon buradan sözleşmeye kopyalanır (bkz. [withLandlordProfile]).
+  Future<Contract> createContract(
+    Contract contract, {
+    required AppUser landlord,
+  });
 
-  /// Var olan sözleşmeyi günceller (taslak düzenleme, Faz 2'de imza ve
-  /// durum değişiklikleri). Yalnızca taslaklar düzenlenebilir: kiracıya
-  /// gönderilmiş, aktif veya süresi dolmuş sözleşmeler kilitlidir
+  /// Taslağı günceller (taslak olarak kaydetme veya "Kiracıya Gönder").
+  /// Ev sahibi bilgileri her kayıtta [landlord] profilinden yeniden
+  /// kopyalanır; sözleşme `pending` olunca kilitlendiği için o anda
+  /// sabitlenir. Yalnızca taslaklar düzenlenebilir: kiracıya gönderilmiş,
+  /// aktif veya süresi dolmuş sözleşmeler kilitlidir
   /// (bkz. [checkContractEditable]).
-  Future<Contract> updateContract(Contract contract);
+  Future<Contract> updateContract(
+    Contract contract, {
+    required AppUser landlord,
+  });
 
-  /// Kiracı imzası (imza sırasında ilk adım). [tenantId] ve [tenantEmail]
-  /// oturumdaki kullanıcıdan gelir. İmza adresi, imza zamanı ve `tenantId`
-  /// yazılır; sözleşme `pending` kalır ve artık hiçbir maddesi
-  /// değiştirilemez. Kurallar: [checkCanTenantSign].
+  /// Kiracı imzası (imza sırasında ilk adım). [tenant] oturumdaki
+  /// kullanıcının profilidir. İmza adresi, imza zamanı, `tenantId` ve
+  /// kiracının ad/TC/telefonu yazılır; sözleşme `pending` kalır ve artık
+  /// hiçbir maddesi değiştirilemez. Kurallar: [checkCanTenantSign].
   Future<Contract> signAsTenant({
     required String contractId,
-    required String tenantId,
-    required String tenantEmail,
+    required AppUser tenant,
     required String signUrl,
   });
 
@@ -122,6 +132,21 @@ const String onlyPendingCanBeWithdrawnMessage =
     'Yalnızca imza bekleyen sözleşmeler geri çekilebilir.';
 const String tenantSignedCannotWithdrawMessage =
     'Kiracı sözleşmeyi imzaladığı için geri çekilemez.';
+
+/// Sözleşmeye ev sahibinin güncel profil bilgilerini kopyalar. Profil
+/// başka bir kullanıcıya aitse (ör. bozuk çağrı) reddeder.
+Contract withLandlordProfile(Contract contract, AppUser landlord) {
+  if (landlord.id != contract.landlordId) {
+    throw const ContractException(
+      'Sözleşmeyi yalnızca ev sahibi kaydedebilir.',
+    );
+  }
+  return contract.copyWith(
+    landlordName: landlord.fullName,
+    landlordTcNo: landlord.tcNo,
+    landlordPhone: landlord.phone,
+  );
+}
 
 /// Kiracı imzalayabilir mi? Bir kullanıcı hem ev sahibi hem kiracı
 /// olabildiği için rol değil, bu sözleşmenin ev sahibi olup olmadığı

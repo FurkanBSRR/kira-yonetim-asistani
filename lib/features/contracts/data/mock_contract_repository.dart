@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../core/constants/mock_data.dart';
+import '../../auth/domain/app_user.dart';
 import '../domain/contract.dart';
 import 'contract_repository.dart';
 
@@ -39,20 +40,27 @@ class MockContractRepository implements ContractRepository {
   }
 
   @override
-  Future<Contract> createContract(Contract contract) async {
+  Future<Contract> createContract(
+    Contract contract, {
+    required AppUser landlord,
+  }) async {
     await Future<void>.delayed(delay);
     checkContractBusinessRules(contract);
 
-    final Contract saved = contract.copyWith(
-      id: 'contract_${DateTime.now().microsecondsSinceEpoch}',
-    );
+    final Contract saved = withLandlordProfile(
+      contract,
+      landlord,
+    ).copyWith(id: 'contract_${DateTime.now().microsecondsSinceEpoch}');
     _contracts.add(saved);
     _notify();
     return saved;
   }
 
   @override
-  Future<Contract> updateContract(Contract contract) async {
+  Future<Contract> updateContract(
+    Contract contract, {
+    required AppUser landlord,
+  }) async {
     await Future<void>.delayed(delay);
 
     final int index = _contracts.indexWhere((c) => c.id == contract.id);
@@ -62,30 +70,33 @@ class MockContractRepository implements ContractRepository {
     checkContractEditable(_contracts[index].status);
     checkContractBusinessRules(contract);
 
-    _contracts[index] = contract;
+    final Contract saved = withLandlordProfile(contract, landlord);
+    _contracts[index] = saved;
     _notify();
-    return contract;
+    return saved;
   }
 
   @override
   Future<Contract> signAsTenant({
     required String contractId,
-    required String tenantId,
-    required String tenantEmail,
+    required AppUser tenant,
     required String signUrl,
   }) async {
     await Future<void>.delayed(delay);
     final int index = _indexOf(contractId);
     checkCanTenantSign(
       _contracts[index],
-      userId: tenantId,
-      userEmail: tenantEmail,
+      userId: tenant.id,
+      userEmail: tenant.email,
     );
 
     final Contract signed = _contracts[index].copyWith(
-      tenantId: tenantId,
+      tenantId: tenant.id,
       tenantSignUrl: signUrl,
       tenantSignedAt: DateTime.now(),
+      tenantName: tenant.fullName,
+      tenantTcNo: tenant.tcNo,
+      tenantPhone: tenant.phone,
     );
     _contracts[index] = signed;
     _notify();

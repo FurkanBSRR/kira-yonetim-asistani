@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/services/firebase_error_messages.dart';
+import '../../auth/domain/app_user.dart';
 import '../domain/contract.dart';
 import 'contract_repository.dart';
 
@@ -42,7 +43,12 @@ class FirebaseContractRepository implements ContractRepository {
   }
 
   @override
-  Future<Contract> createContract(Contract contract) async {
+  // Not: [landlord] profil bilgileri Faz 2'nin Firebase adımında yazılacak
+  // (toMap + kurallarda get() ile doğrulama). Şimdilik yazılmaz.
+  Future<Contract> createContract(
+    Contract contract, {
+    required AppUser landlord,
+  }) async {
     checkContractBusinessRules(contract);
     try {
       final DocumentReference<Map<String, dynamic>> doc = _contracts.doc();
@@ -60,7 +66,10 @@ class FirebaseContractRepository implements ContractRepository {
   }
 
   @override
-  Future<Contract> updateContract(Contract contract) async {
+  Future<Contract> updateContract(
+    Contract contract, {
+    required AppUser landlord,
+  }) async {
     checkContractBusinessRules(contract);
     try {
       final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
@@ -103,8 +112,7 @@ class FirebaseContractRepository implements ContractRepository {
   @override
   Future<Contract> signAsTenant({
     required String contractId,
-    required String tenantId,
-    required String tenantEmail,
+    required AppUser tenant,
     required String signUrl,
   }) async => throw _notAvailableYet;
 

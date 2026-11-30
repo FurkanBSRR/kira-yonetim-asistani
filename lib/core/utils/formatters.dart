@@ -37,6 +37,24 @@ class Formatters {
     return '${date(value)} $hour:$minute';
   }
 
+  /// Eksik bilgi için ekranda gösterilen işaret.
+  static const String missing = '—';
+
+  /// Boş veya `null` metin için [missing] döndürür.
+  static String orMissing(String? value) {
+    final String? trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? missing : trimmed;
+  }
+
+  /// TC kimlik no'yu son 4 hanesi hariç maskeler:
+  /// `12345678950` → `*******8950`. Boşsa [missing].
+  static String maskTcNo(String? tcNo) {
+    final String digits = (tcNo ?? '').replaceAll(RegExp(r'\s'), '');
+    if (digits.isEmpty) return missing;
+    if (digits.length <= 4) return '*' * digits.length;
+    return '${'*' * (digits.length - 4)}${digits.substring(digits.length - 4)}';
+  }
+
   /// `TR180006200119000006672315` → `TR18 0006 2001 1900 0006 6723 15`
   static String iban(String iban) {
     final String clean = iban.replaceAll(' ', '').toUpperCase();

@@ -136,8 +136,7 @@ class ContractActionsController extends AsyncNotifier<void> {
       return switch (signer) {
         SignatureSigner.tenant => repository.signAsTenant(
           contractId: contract.id,
-          tenantId: user.id,
-          tenantEmail: user.email,
+          tenant: user,
           signUrl: signUrl,
         ),
         SignatureSigner.landlord => repository.signAsLandlord(
@@ -406,10 +405,11 @@ class ContractWizardController extends Notifier<ContractWizardState> {
 
   /// Sözleşmeyi verilen durumla kaydeder: yeni sözleşmede
   /// `createContract`, taslak düzenlemede `updateContract` kullanılır.
-  /// Hata olursa [ContractException] fırlatır.
+  /// Ev sahibinin ad/TC/telefonu her kayıtta [landlord] profilinden
+  /// kopyalanır. Hata olursa [ContractException] fırlatır.
   Future<Contract> save({
     required ContractStatus status,
-    required String landlordId,
+    required AppUser landlord,
   }) async {
     final ContractWizardState s = state;
     if (s.propertyType == null ||
@@ -425,7 +425,7 @@ class ContractWizardController extends Notifier<ContractWizardState> {
     final String dask = s.daskPolicyNo.trim();
     final Contract contract = Contract(
       id: editing?.id ?? '',
-      landlordId: landlordId,
+      landlordId: landlord.id,
       tenantId: editing?.tenantId,
       tenantEmail: s.tenantEmail,
       propertyAddress: s.propertyAddress.trim(),
@@ -450,8 +450,8 @@ class ContractWizardController extends Notifier<ContractWizardState> {
     final ContractRepository repository = ref.read(contractRepositoryProvider);
     try {
       final Contract saved = editing == null
-          ? await repository.createContract(contract)
-          : await repository.updateContract(contract);
+          ? await repository.createContract(contract, landlord: landlord)
+          : await repository.updateContract(contract, landlord: landlord);
       if (ref.mounted) {
         state = state.copyWith(isSaving: false, hasChanges: false);
       }
