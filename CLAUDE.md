@@ -58,6 +58,8 @@ Kullanıcı açıkça bir sonraki faza geçildiğini söylemedikçe yalnızca ak
 - **PDF Türkçe Karakter:** `pdf` paketi varsayılan fontta Türkçe karakter desteklemez; her zaman `printing` üzerinden Google Fonts (ör. Roboto veya OpenSans) yükleyerek kullan.
 - **Taşma ve Hata Yönetimi:** Tüm form ekranlarını kaydırılabilir (`SingleChildScrollView` / `ListView`) yap ki klavye açıldığında overflow hatası oluşmasın. Tüm Firebase işlemlerini `try-catch` içine alıp anlaşılır Türkçe `SnackBar` mesajları göster.
 
+- **Güvenlik kuralı testleri:** `firestore.rules` her değiştiğinde kural testlerini Firebase Emulator'de çalıştır (Java gerekir; gerçek projeye veri yazılmaz): `firebase emulators:exec --only auth,firestore --project demo-kira-test "python tool/rules_test/firestore_rules_test.py"`. Tüm testler geçmeden kuralları `firebase deploy --only firestore:rules` ile yayına alma.
+
 ## 9. Faz 2 Kararları (ekip kararı, 30.11.2026)
 - **İmza sırası:** Önce kiracı, sonra ev sahibi imzalar. Kiracı imzaladıktan sonra sözleşmenin hiçbir maddesi değiştirilemez; ev sahibi yalnızca kendi imzasını ekleyebilir. Bu kural Firestore güvenlik kurallarında uygulanacak ve REST testleriyle kanıtlanacak.
 - **"Geri çek":** Kiracı henüz imzalamadıysa ev sahibi `pending` sözleşmeyi `draft` durumuna döndürebilir.

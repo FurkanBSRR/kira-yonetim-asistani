@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_config.dart';
 import '../../../core/constants/mock_data.dart';
+import '../../../core/services/base64_signature_store.dart';
 import '../../../core/services/mock_signature_store.dart';
 import '../../../core/services/signature_store.dart';
 import '../../../core/utils/validators.dart';
@@ -31,11 +32,12 @@ final contractRepositoryProvider = Provider<ContractRepository>((ref) {
   return FirebaseContractRepository();
 });
 
-/// İmza deposu. Şimdilik yalnızca mock uygulaması var (imzayı base64
-/// `data:` adresine çevirir); Firestore base64 mü Firebase Storage mı
-/// kullanılacağına Faz 2'nin Firebase adımında karar verilecek.
+/// İmza deposu: imzalar base64 `data:` adresi olarak sözleşme belgesine
+/// yazılır (ekip kararı, 30.11.2026). Demo modunda yükleme gecikmesini
+/// taklit eden sahte depo kullanılır.
 final signatureStoreProvider = Provider<SignatureStore>((ref) {
-  return MockSignatureStore();
+  if (ref.watch(appUseMockProvider)) return MockSignatureStore();
+  return const Base64SignatureStore();
 });
 
 /// Ana ekranda açık olan role göre sözleşme listesi:

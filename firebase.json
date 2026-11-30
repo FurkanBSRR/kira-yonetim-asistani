@@ -1,1 +1,37 @@
-{"firestore":{"rules":"firestore.rules"},"flutter":{"platforms":{"android":{"default":{"projectId":"kira-yonetim-asistani","appId":"1:564819203744:android:c9a49456e4f29e714b1bc5","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"kira-yonetim-asistani","configurations":{"android":"1:564819203744:android:c9a49456e4f29e714b1bc5","web":"1:564819203744:web:6001a41490231c804b1bc5"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "kira-yonetim-asistani",
+          "appId": "1:564819203744:android:c9a49456e4f29e714b1bc5",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "kira-yonetim-asistani",
+          "configurations": {
+            "android": "1:564819203744:android:c9a49456e4f29e714b1bc5",
+            "web": "1:564819203744:web:6001a41490231c804b1bc5"
+          }
+        }
+      }
+    }
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

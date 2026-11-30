@@ -9,6 +9,16 @@ import 'contract_repository.dart';
 
 /// `contracts` koleksiyonuyla çalışan Cloud Firestore sözleşme deposu.
 ///
+/// Her işlem önce güncel belgeyi okuyup kuralları (`checkCan…`) kontrol eder,
+/// sonra aynı işlem (transaction) içinde yazar; böylece arada başka bir
+/// değişiklik olduysa kural atlanmaz. Aynı kurallar `firestore.rules` içinde
+/// de uygulanır; buradaki kontroller kullanıcıya anlaşılır Türkçe mesaj
+/// gösterilmesi içindir.
+///
+/// İmza ve itiraz zamanları istemci saatiyle değil, sunucuda
+/// `FieldValue.serverTimestamp()` ile yazılır (kurallar `== request.time`
+/// ister).
+///
 /// Listeler istemci tarafında `createdAt`'e göre sıralanır; böylece
 /// Firestore'da ek bileşik dizin (composite index) tanımlamak gerekmez.
 class FirebaseContractRepository implements ContractRepository {
@@ -43,98 +53,225 @@ class FirebaseContractRepository implements ContractRepository {
   }
 
   @override
-  // Not: [landlord] profil bilgileri Faz 2'nin Firebase adımında yazılacak
-  // (toMap + kurallarda get() ile doğrulama). Şimdilik yazılmaz.
   Future<Contract> createContract(
     Contract contract, {
     required AppUser landlord,
-  }) async {
-    checkContractBusinessRules(contract);
-    try {
+  }) {
+    return _guard('Sözleşme kaydedilemedi. Lütfen tekrar deneyin.', () async {
+      checkContractBusinessRules(contract);
       final DocumentReference<Map<String, dynamic>> doc = _contracts.doc();
-      final Contract saved = contract.copyWith(id: doc.id);
-      await doc.set(saved.toMap());
+      // Ev sahibinin ad/TC/telefonu güncel profilden kopyalanır; kurallar
+      // bunların yazanın kendi `users` belgesiyle aynı olduğunu doğrular.
+      final Contract saved = withLandlordProfile(
+        contract,
+        landlord,
+      ).copyWith(id: doc.id, clearObjection: true);
+      await doc.set(_landlordWriteMap(saved));
       return saved;
-    } on FirebaseException catch (e) {
-      throw ContractException(
-        FirebaseErrorMessages.firestore(
-          e,
-          fallback: 'Sözleşme kaydedilemedi. Lütfen tekrar deneyin.',
-        ),
-      );
-    }
+    });
   }
 
   @override
   Future<Contract> updateContract(
     Contract contract, {
     required AppUser landlord,
-  }) async {
-    checkContractBusinessRules(contract);
-    try {
+  }) {
+    return _guard('Sözleşme güncellenemedi. Lütfen tekrar deneyin.', () async {
+      checkContractBusinessRules(contract);
+      final Contract withProfile = withLandlordProfile(contract, landlord);
       final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
         contract.id,
       );
-      // Okuma ve yazma tek işlemde: arada sözleşme aktif olduysa kilit
-      // atlanmasın.
       await _firestore.runTransaction((transaction) async {
-        final DocumentSnapshot<Map<String, dynamic>> current = await transaction
-            .get(doc);
-        if (!current.exists) {
-          throw const ContractException('Güncellenecek sözleşme bulunamadı.');
-        }
+        final Map<String, dynamic> current = await _read(transaction, doc);
         checkContractEditable(
-          ContractStatus.fromValue(current.data()!['status'] as String),
+          ContractStatus.fromValue(current['status'] as String),
         );
-        transaction.set(doc, contract.toMap());
+        final Map<String, dynamic> data = _landlordWriteMap(withProfile);
+        // Kiracının itiraz notu taslakta aynen korunur (ev sahibi notu
+        // değiştiremez); sözleşme yeniden gönderilince temizlenir.
+        if (withProfile.status == ContractStatus.draft) {
+          data['tenantObjection'] = current['tenantObjection'];
+          data['objectedAt'] = current['objectedAt'];
+        }
+        transaction.set(doc, data);
       });
-      return contract;
-    } on ContractException {
-      rethrow;
-    } on FirebaseException catch (e) {
-      throw ContractException(
-        FirebaseErrorMessages.firestore(
-          e,
-          fallback: 'Sözleşme güncellenemedi. Lütfen tekrar deneyin.',
-        ),
-      );
-    }
+      return withProfile.status == ContractStatus.draft
+          ? withProfile
+          : withProfile.copyWith(clearObjection: true);
+    });
   }
-
-  // İmza ve geri çekme işlemleri Faz 2'nin Firebase adımında yazılacak
-  // (imza tarihleri sunucuda `FieldValue.serverTimestamp()` ile, kurallar
-  // REST testleriyle kanıtlanarak). O zamana kadar anlaşılır bir hata verir;
-  // mock akış `--dart-define=USE_MOCK=true` ile denenebilir.
-  static const ContractException _notAvailableYet = ContractException(
-    'Bu özellik henüz etkin değil.',
-  );
 
   @override
   Future<Contract> signAsTenant({
     required String contractId,
     required AppUser tenant,
     required String signUrl,
-  }) async => throw _notAvailableYet;
+  }) {
+    return _guard('İmza kaydedilemedi. Lütfen tekrar deneyin.', () async {
+      final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
+        contractId,
+      );
+      await _firestore.runTransaction((transaction) async {
+        final Contract current = Contract.fromMap(
+          contractId,
+          await _read(transaction, doc),
+        );
+        checkCanTenantSign(current, userId: tenant.id, userEmail: tenant.email);
+        // Yalnızca imza alanları yazılır; maddeler kilitlidir.
+        transaction.update(doc, {
+          'tenantSignUrl': signUrl,
+          'tenantId': tenant.id,
+          'tenantSignedAt': FieldValue.serverTimestamp(),
+          'tenantName': tenant.fullName,
+          'tenantTcNo': tenant.tcNo,
+          'tenantPhone': tenant.phone,
+        });
+      });
+      return _get(doc);
+    });
+  }
 
   @override
   Future<Contract> signAsLandlord({
     required String contractId,
     required String landlordId,
     required String signUrl,
-  }) async => throw _notAvailableYet;
+  }) {
+    return _guard('İmza kaydedilemedi. Lütfen tekrar deneyin.', () async {
+      final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
+        contractId,
+      );
+      await _firestore.runTransaction((transaction) async {
+        final Contract current = Contract.fromMap(
+          contractId,
+          await _read(transaction, doc),
+        );
+        checkCanLandlordSign(current, userId: landlordId);
+        transaction.update(doc, {
+          'landlordSignUrl': signUrl,
+          'landlordSignedAt': FieldValue.serverTimestamp(),
+          'status': ContractStatus.active.value,
+        });
+      });
+      return _get(doc);
+    });
+  }
+
+  @override
+  Future<Contract> withdrawToDraft({
+    required String contractId,
+    required String landlordId,
+  }) {
+    return _guard('Sözleşme geri çekilemedi. Lütfen tekrar deneyin.', () async {
+      final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
+        contractId,
+      );
+      await _firestore.runTransaction((transaction) async {
+        final Contract current = Contract.fromMap(
+          contractId,
+          await _read(transaction, doc),
+        );
+        checkCanWithdraw(current, userId: landlordId);
+        transaction.update(doc, {'status': ContractStatus.draft.value});
+      });
+      return _get(doc);
+    });
+  }
 
   @override
   Future<Contract> objectToContract({
     required String contractId,
     required AppUser tenant,
     required String objection,
-  }) async => throw _notAvailableYet;
+  }) {
+    return _guard('İtiraz gönderilemedi. Lütfen tekrar deneyin.', () async {
+      final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
+        contractId,
+      );
+      late Contract current;
+      await _firestore.runTransaction((transaction) async {
+        current = Contract.fromMap(contractId, await _read(transaction, doc));
+        checkCanObjectToContract(
+          current,
+          userId: tenant.id,
+          userEmail: tenant.email,
+          objection: objection,
+        );
+        transaction.update(doc, {
+          'status': ContractStatus.draft.value,
+          'tenantObjection': objection.trim(),
+          'objectedAt': FieldValue.serverTimestamp(),
+        });
+      });
+      // Taslak kiracıya kapalı olduğu için yeniden okunamaz; sonucu
+      // yerelde oluşturuyoruz.
+      return current.copyWith(
+        status: ContractStatus.draft,
+        tenantObjection: objection.trim(),
+        objectedAt: DateTime.now(),
+      );
+    });
+  }
 
-  @override
-  Future<Contract> withdrawToDraft({
-    required String contractId,
-    required String landlordId,
-  }) async => throw _notAvailableYet;
+  // ---------------------------------------------------------------------------
+  // Yardımcılar
+  // ---------------------------------------------------------------------------
+
+  /// Ev sahibinin yazdığı alanlar: şemadaki tüm maddeler + ev sahibi
+  /// bilgileri. İmza, kiracı bilgisi ve itiraz alanları boş yazılır
+  /// (taslakta itiraz notu [updateContract] içinde korunur).
+  static Map<String, dynamic> _landlordWriteMap(Contract contract) {
+    return {
+      ...contract.toMap(),
+      'tenantSignedAt': null,
+      'landlordSignedAt': null,
+      'landlordName': contract.landlordName,
+      'landlordTcNo': contract.landlordTcNo,
+      'landlordPhone': contract.landlordPhone,
+      'tenantName': null,
+      'tenantTcNo': null,
+      'tenantPhone': null,
+      'tenantObjection': null,
+      'objectedAt': null,
+    };
+  }
+
+  static Future<Map<String, dynamic>> _read(
+    Transaction transaction,
+    DocumentReference<Map<String, dynamic>> doc,
+  ) async {
+    final DocumentSnapshot<Map<String, dynamic>> snapshot = await transaction
+        .get(doc);
+    if (!snapshot.exists) {
+      throw const ContractException('Sözleşme bulunamadı.');
+    }
+    return snapshot.data()!;
+  }
+
+  /// Yazmadan sonra güncel belgeyi (sunucu saatleri dolmuş haliyle) okur.
+  static Future<Contract> _get(
+    DocumentReference<Map<String, dynamic>> doc,
+  ) async {
+    final DocumentSnapshot<Map<String, dynamic>> snapshot = await doc.get();
+    return Contract.fromMap(doc.id, snapshot.data()!);
+  }
+
+  /// Firebase hatalarını Türkçe [ContractException]'a çevirir.
+  static Future<T> _guard<T>(
+    String fallback,
+    Future<T> Function() action,
+  ) async {
+    try {
+      return await action();
+    } on ContractException {
+      rethrow;
+    } on FirebaseException catch (e) {
+      throw ContractException(
+        FirebaseErrorMessages.firestore(e, fallback: fallback),
+      );
+    }
+  }
 
   /// Sorgu sonucunu canlı dinler; hataları Türkçe [ContractException]'a
   /// çevirir.

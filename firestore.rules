@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Kira Asistanı — Cloud Firestore güvenlik kuralları (Faz 1)
+// Kira Asistanı — Cloud Firestore güvenlik kuralları (Faz 1 + Faz 2)
 //
 // İlkeler:
 // - Kişisel veri koruması: herkes yalnızca kendi `users` belgesini okur.
@@ -14,6 +14,14 @@ rules_version = '2';
 //   düzenler; kimse kendisiyle sözleşme yapamaz.
 // - Kiracı yalnızca kendi e-postasına gönderilmiş, taslak OLMAYAN
 //   sözleşmeleri görür.
+// - İmza sırası: önce kiracı, sonra ev sahibi. Kiracı imzaladıktan sonra
+//   hiçbir madde değişemez; ev sahibi yalnızca kendi imzasını ekler. İmza
+//   ve itiraz zamanları sunucu saatidir (`== request.time`).
+// - Kiracı imzalamadan önce itiraz edebilir; ev sahibi geri çekebilir.
+//   İkisi de sözleşmeyi taslağa döndürür, imza alanı dolu taslak olamaz.
+// - Tahliye taahhütnamesi: aktif sözleşmede, kiracının taşınmasından 30
+//   gün sonra, ev sahibi imzalayıp talep eder; kiracı imzalar veya itiraz
+//   eder. Düzenlenen her sürüm iki tarafça baştan imzalanır.
 // - Hiçbir belge istemciden silinemez.
 
 service cloud.firestore {
@@ -98,6 +106,26 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // Ortak: imza ve profil
+    // ---------------------------------------------------------------------
+
+    // İmzalar Firestore'da base64 PNG `data:` adresi olarak tutulur (en
+    // fazla 50 KB PNG → ~68 bin karakter).
+    function isSignature(value) {
+      return value is string
+        && value.size() <= 70000
+        && value.matches('^data:image/png;base64,[A-Za-z0-9+/]+=*$');
+    }
+
+    function profile() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function isObjectionText(value) {
+      return value is string && value.size() >= 10 && value.size() <= 500;
+    }
+
+    // ---------------------------------------------------------------------
     // contracts/{contractId}
     // ---------------------------------------------------------------------
 
@@ -112,7 +140,10 @@ service cloud.firestore {
           'propertyType', 'daskPolicyNo', 'monthlyRent', 'yearlyRent',
           'depositAmount', 'landlordIban', 'paymentMethod', 'paymentDay',
           'startDate', 'endDate', 'inventoryList', 'specialTerms', 'status',
-          'landlordSignUrl', 'tenantSignUrl', 'createdAt'])
+          'landlordSignUrl', 'tenantSignUrl', 'tenantSignedAt',
+          'landlordSignedAt', 'landlordName', 'landlordTcNo', 'landlordPhone',
+          'tenantName', 'tenantTcNo', 'tenantPhone', 'tenantObjection',
+          'objectedAt', 'createdAt'])
         && data.tenantEmail is string && data.tenantEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
         && data.propertyAddress is string && data.propertyAddress.size() > 0
         && data.propertyType in ['apartment', 'detachedHouse', 'villa', 'office', 'shop']
@@ -130,6 +161,112 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    // Ev sahibinin yazdığı taslak / gönderilen sözleşmede imza ve kiracı
+    // bilgisi bulunamaz (bunları yalnızca imza adımları yazar).
+    function hasNoSignatures(data) {
+      return data.get('tenantId', null) == null
+        && data.get('tenantSignUrl', null) == null
+        && data.get('landlordSignUrl', null) == null
+        && data.get('tenantSignedAt', null) == null
+        && data.get('landlordSignedAt', null) == null
+        && data.get('tenantName', null) == null
+        && data.get('tenantTcNo', null) == null
+        && data.get('tenantPhone', null) == null;
+    }
+
+    // Sözleşmeye kopyalanan ev sahibi bilgileri yazanın kendi profiliyle
+    // aynı olmalı.
+    function landlordInfoMatchesProfile(data) {
+      let p = profile();
+      return data.landlordName == p.fullName
+        && data.landlordTcNo == p.tcNo
+        && data.landlordPhone == p.phone;
+    }
+
+    // Ev sahibi kendi taslağını düzenler veya kiracıya gönderir. Kiracının
+    // itiraz notu taslakta aynen korunur, gönderilince temizlenir.
+    function landlordEditsDraft() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.landlordId == request.auth.uid
+        && before.status == 'draft'
+        && after.landlordId == before.landlordId
+        && after.createdAt == before.createdAt
+        && after.status in ['draft', 'pending']
+        && after.tenantEmail != request.auth.token.email
+        && hasNoSignatures(after)
+        && landlordInfoMatchesProfile(after)
+        && (after.status == 'pending'
+              ? after.get('tenantObjection', null) == null
+                && after.get('objectedAt', null) == null
+              : after.get('tenantObjection', null) == before.get('tenantObjection', null)
+                && after.get('objectedAt', null) == before.get('objectedAt', null))
+        && isValidContract(after);
+    }
+
+    // İmza sırası 1: kiracı imzalar. Yalnızca imza alanları yazılır; hiçbir
+    // madde değişemez. Ad/TC/telefon kiracının kendi profilinden gelir.
+    function tenantSignsContract() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let p = profile();
+      return before.status == 'pending'
+        && before.get('tenantSignUrl', null) == null
+        && request.auth.token.email == before.tenantEmail
+        && request.auth.uid != before.landlordId
+        && after.diff(before).affectedKeys().hasOnly([
+             'tenantSignUrl', 'tenantId', 'tenantSignedAt',
+             'tenantName', 'tenantTcNo', 'tenantPhone'])
+        && after.tenantId == request.auth.uid
+        && isSignature(after.tenantSignUrl)
+        && after.tenantSignedAt == request.time
+        && after.tenantName == p.fullName
+        && after.tenantTcNo == p.tcNo
+        && after.tenantPhone == p.phone;
+    }
+
+    // İmza sırası 2: kiracı imzaladıktan sonra ev sahibi yalnızca kendi
+    // imzasını ekler; sözleşme aktif olur ve kilitlenir.
+    function landlordSignsContract() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.landlordId == request.auth.uid
+        && before.status == 'pending'
+        && before.get('tenantSignUrl', null) != null
+        && before.get('landlordSignUrl', null) == null
+        && after.diff(before).affectedKeys().hasOnly([
+             'landlordSignUrl', 'landlordSignedAt', 'status'])
+        && after.status == 'active'
+        && isSignature(after.landlordSignUrl)
+        && after.landlordSignedAt == request.time;
+    }
+
+    // "Geri çek": kiracı imzalamadıysa ev sahibi taslağa döndürür.
+    function landlordWithdraws() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.landlordId == request.auth.uid
+        && before.status == 'pending'
+        && before.get('tenantSignUrl', null) == null
+        && after.diff(before).affectedKeys().hasOnly(['status'])
+        && after.status == 'draft';
+    }
+
+    // Kiracı itirazı: imzalamadan önce not yazar, sözleşme taslağa döner.
+    function tenantObjectsToContract() {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.status == 'pending'
+        && before.get('tenantSignUrl', null) == null
+        && request.auth.token.email == before.tenantEmail
+        && request.auth.uid != before.landlordId
+        && after.diff(before).affectedKeys().hasOnly([
+             'status', 'tenantObjection', 'objectedAt'])
+        && after.status == 'draft'
+        && isObjectionText(after.tenantObjection)
+        && after.objectedAt == request.time;
+    }
+
     match /contracts/{contractId} {
       allow read: if signedIn() && (
         resource.data.landlordId == request.auth.uid
@@ -138,26 +275,151 @@ service cloud.firestore {
       );
 
       // Yalnızca ev sahibi, kendi adına, taslak veya kiracıya gönderilmiş
-      // olarak oluşturur. İmza ve kiracı alanları Faz 2'de doldurulur.
+      // olarak oluşturur. İmza, kiracı bilgisi ve itiraz alanları boştur.
       allow create: if isLandlord()
         && request.resource.data.landlordId == request.auth.uid
-        && request.resource.data.tenantEmail != request.auth.token.email
         && request.resource.data.status in ['draft', 'pending']
-        && request.resource.data.get('tenantId', null) == null
-        && request.resource.data.get('landlordSignUrl', null) == null
-        && request.resource.data.get('tenantSignUrl', null) == null
+        && request.resource.data.tenantEmail != request.auth.token.email
+        && hasNoSignatures(request.resource.data)
+        && request.resource.data.get('tenantObjection', null) == null
+        && request.resource.data.get('objectedAt', null) == null
+        && landlordInfoMatchesProfile(request.resource.data)
         && isValidContract(request.resource.data);
 
-      // Ev sahibi yalnızca TASLAĞI düzenleyebilir (gönderilen, aktif ve
-      // süresi dolan sözleşmeler kilitli). Faz 2'de imza akışı eklenecek.
-      allow update: if signedIn()
-        && resource.data.landlordId == request.auth.uid
-        && resource.data.status == 'draft'
-        && request.resource.data.landlordId == resource.data.landlordId
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.tenantEmail != request.auth.token.email
-        && request.resource.data.status in ['draft', 'pending']
-        && isValidContract(request.resource.data);
+      // Her güncelleme tam olarak bu beş işlemden biri olmak zorundadır.
+      // Aktif ve süresi dolmuş sözleşmeler hiçbirine uymaz: kilitlidir.
+      allow update: if signedIn() && (
+        landlordEditsDraft()
+        || tenantSignsContract()
+        || landlordSignsContract()
+        || landlordWithdraws()
+        || tenantObjectsToContract()
+      );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // eviction_commitments/{contractId}
+    // Tahliye taahhütnamesi: isteğe bağlı; aktif sözleşmede ev sahibi
+    // imzalayıp talep eder, kiracı imzalar veya itiraz eder. Belge kimliği
+    // sözleşme kimliğidir (sözleşme başına bir taahhüt).
+    // ---------------------------------------------------------------------
+
+    match /eviction_commitments/{contractId} {
+      function contractPath() {
+        return /databases/$(database)/documents/contracts/$(contractId);
+      }
+
+      function contract() {
+        return get(contractPath()).data;
+      }
+
+      // TBK m. 352: taahhüt kiralananın tesliminden sonra verilmeli. Talep,
+      // kira başlangıcı ve sözleşmenin yürürlüğe girdiği andan en az 30 gün
+      // sonra açılabilir. Uygulama günü yerel saatle hesaplar; saat dilimi
+      // farkı yüzünden sunucu 29 gün ister (uygulamadan hiçbir zaman daha
+      // katı değildir).
+      function landlordCanRequest() {
+        let c = contract();
+        return signedIn()
+          && c.landlordId == request.auth.uid
+          && c.status == 'active'
+          && request.time >= c.startDate + duration.value(29, 'd')
+          && request.time >= c.get('landlordSignedAt', c.startDate) + duration.value(29, 'd');
+      }
+
+      // Gönderilen talep: ev sahibinin taze imzası, kiracı alanları boş.
+      function isFreshRequest(data) {
+        return data.keys().hasAll([
+            'contractId', 'status', 'evictionDate', 'requestedAt',
+            'landlordSignUrl', 'landlordSignedAt', 'createdAt'])
+          && data.keys().hasOnly([
+            'contractId', 'status', 'evictionDate', 'requestedAt',
+            'landlordSignUrl', 'landlordSignedAt', 'commitmentDate',
+            'tenantSignUrl', 'objection', 'objectedAt', 'createdAt'])
+          && data.contractId == contractId
+          && data.status == 'requested'
+          && data.evictionDate is timestamp
+          && data.evictionDate > request.time
+          && data.requestedAt == request.time
+          && isSignature(data.landlordSignUrl)
+          && data.landlordSignedAt == request.time
+          && data.get('commitmentDate', null) == null
+          && data.get('tenantSignUrl', null) == null
+          && data.get('objection', null) == null
+          && data.get('objectedAt', null) == null;
+      }
+
+      // İtiraz edilen talep yeni tarih ve yeni imzayla yeniden gönderilir
+      // (ilk oluşturulma zamanı korunur); iptal edilenin yerine sıfırdan
+      // yeni talep açılır.
+      function landlordResends() {
+        let after = request.resource.data;
+        return resource.data.status in ['objected', 'cancelled']
+          && landlordCanRequest()
+          && isFreshRequest(after)
+          && (resource.data.status == 'objected'
+                ? after.createdAt == resource.data.createdAt
+                : after.createdAt == request.time);
+      }
+
+      function isContractTenant() {
+        let c = contract();
+        return c.get('tenantId', null) == request.auth.uid
+          && c.landlordId != request.auth.uid
+          && c.status == 'active';
+      }
+
+      // Kiracı bekleyen talebi imzalar: taahhüt tarihi = sunucu saati.
+      function tenantSignsEviction() {
+        let after = request.resource.data;
+        return resource.data.status == 'requested'
+          && isContractTenant()
+          && after.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'tenantSignUrl', 'commitmentDate'])
+          && after.status == 'signed'
+          && isSignature(after.tenantSignUrl)
+          && after.commitmentDate == request.time;
+      }
+
+      // Kiracı bekleyen talebe itiraz eder.
+      function tenantObjectsToEviction() {
+        let after = request.resource.data;
+        return resource.data.status == 'requested'
+          && isContractTenant()
+          && after.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'objection', 'objectedAt'])
+          && after.status == 'objected'
+          && isObjectionText(after.objection)
+          && after.objectedAt == request.time;
+      }
+
+      // Ev sahibi imzalanmamış talebi iptal eder.
+      function landlordCancels() {
+        return resource.data.status in ['requested', 'objected']
+          && contract().landlordId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'cancelled';
+      }
+
+      // Yalnızca sözleşmenin iki tarafı okur.
+      allow read: if signedIn()
+        && exists(contractPath())
+        && (contract().landlordId == request.auth.uid
+            || contract().get('tenantId', null) == request.auth.uid);
+
+      allow create: if landlordCanRequest()
+        && isFreshRequest(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+
+      // İmzalanmış taahhüt hiçbir işleme uymaz: değiştirilemez.
+      allow update: if signedIn() && (
+        landlordResends()
+        || tenantSignsEviction()
+        || tenantObjectsToEviction()
+        || landlordCancels()
+      );
 
       allow delete: if false;
     }
