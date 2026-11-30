@@ -140,6 +140,31 @@ class MockContractRepository implements ContractRepository {
     return draft;
   }
 
+  @override
+  Future<Contract> objectToContract({
+    required String contractId,
+    required AppUser tenant,
+    required String objection,
+  }) async {
+    await Future<void>.delayed(delay);
+    final int index = _indexOf(contractId);
+    checkCanObjectToContract(
+      _contracts[index],
+      userId: tenant.id,
+      userEmail: tenant.email,
+      objection: objection,
+    );
+
+    final Contract draft = _contracts[index].copyWith(
+      status: ContractStatus.draft,
+      tenantObjection: objection.trim(),
+      objectedAt: DateTime.now(),
+    );
+    _contracts[index] = draft;
+    _notify();
+    return draft;
+  }
+
   int _indexOf(String contractId) {
     final int index = _contracts.indexWhere((c) => c.id == contractId);
     if (index == -1) {

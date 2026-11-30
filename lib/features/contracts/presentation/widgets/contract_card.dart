@@ -12,6 +12,7 @@ class ContractCard extends StatelessWidget {
     required this.showTenantEmail,
     this.onTap,
     this.actionHint,
+    this.footer,
   });
 
   final Contract contract;
@@ -22,6 +23,10 @@ class ContractCard extends StatelessWidget {
 
   /// Kartın altında gösterilen ipucu (ör. "Düzenlemek için dokunun").
   final String? actionHint;
+
+  /// İpucunun üstünde gösterilen ek bilgi (ör. tahliye taahhütnamesi
+  /// durumu). Yoksa gösterilmez.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +79,31 @@ class ContractCard extends StatelessWidget {
                   icon: Icons.person_outline,
                   text: 'Kiracı: ${contract.tenantEmail}',
                 ),
+              // Kiracı itiraz ettiyse (taslak) ev sahibi notu kartta görür.
+              if (showTenantEmail && contract.tenantObjection != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  key: const Key('card_objection'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.feedback_outlined,
+                      size: 16,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Kiracı itiraz etti: ${contract.tenantObjection}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: meta?.copyWith(color: theme.colorScheme.error),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              ?footer,
               if (onTap != null && actionHint != null) ...[
                 const SizedBox(height: 8),
                 Row(

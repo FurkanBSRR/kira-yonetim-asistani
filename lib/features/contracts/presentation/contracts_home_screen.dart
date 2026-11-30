@@ -9,6 +9,7 @@ import '../data/contract_repository.dart';
 import '../domain/contract.dart';
 import '../providers/contract_providers.dart';
 import 'contract_detail_screen.dart';
+import 'widgets/eviction_card_hint.dart';
 import 'widgets/contract_card.dart';
 import 'wizard/contract_wizard_screen.dart';
 
@@ -197,6 +198,12 @@ class ContractsHomeScreen extends ConsumerWidget {
                       ? () => _openWizard(context, draft: contract)
                       : () => _openDetail(context, contract, activeRole),
                   actionHint: _actionHint(contract, isLandlord: isLandlordView),
+                  footer: contract.status == ContractStatus.active
+                      ? EvictionCardHint(
+                          contract: contract,
+                          isLandlordView: isLandlordView,
+                        )
+                      : null,
                 ),
           ],
         ),

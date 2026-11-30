@@ -6,9 +6,19 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/contract.dart';
+import '../domain/eviction_commitment.dart';
 import '../providers/contract_providers.dart';
+import '../pdf/contract_pdf.dart';
+import '../pdf/eviction_pdf.dart';
+import '../providers/eviction_providers.dart';
+import '../providers/pdf_providers.dart';
+import '../data/eviction_repository.dart';
+import 'eviction_commitment_screen.dart';
+import 'eviction_request_screen.dart';
+import 'pdf_preview_screen.dart';
 import 'signature_screen.dart';
 import 'widgets/contract_card.dart';
+import 'widgets/objection_dialog.dart';
 import 'widgets/signature_image.dart';
 
 /// Sözleşme detay / inceleme ekranı (ev sahibi ve kiracı için).
@@ -115,6 +125,56 @@ class ContractDetailScreen extends ConsumerWidget {
     }
   }
 
+  /// Kiracı itirazı: not ev sahibine iletilir, sözleşme taslağa döner ve
+  /// kiracının listesinden çıkar; bu yüzden ekran kapanır.
+  Future<void> _objectToContract(
+    BuildContext context,
+    WidgetRef ref,
+    Contract contract,
+  ) async {
+    final String? objection = await showObjectionDialog(
+      context,
+      title: 'Sözleşmeye itiraz et',
+      description:
+          'Neye itiraz ettiğinizi yazın (ör. kira bedeli, depozito, bir özel '
+          'şart). Notunuz ev sahibine iletilir; sözleşme düzeltilip size '
+          'yeniden gönderilebilir.',
+    );
+    if (objection == null || !context.mounted) return;
+
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(contractActionsProvider.notifier)
+          .objectToContract(contract, objection);
+      if (!context.mounted) return;
+      Navigator.of(context).pop();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'İtirazınız ev sahibine iletildi. Sözleşme düzeltilip size '
+              'yeniden gönderildiğinde burada görünecek.',
+            ),
+          ),
+        );
+    } catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              contractErrorMessage(
+                error,
+                fallback: 'İtiraz gönderilemedi. Lütfen tekrar deneyin.',
+              ),
+            ),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<Contract?> contract = ref.watch(
@@ -123,7 +183,27 @@ class ContractDetailScreen extends ConsumerWidget {
     final bool isBusy = ref.watch(contractActionsProvider).isLoading;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Sözleşme Detayı')),
+      appBar: AppBar(
+        title: const Text('Sözleşme Detayı'),
+        actions: [
+          if (contract.value case final Contract value?)
+            IconButton(
+              key: const Key('detail_pdf'),
+              tooltip: 'Sözleşme PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PdfPreviewScreen(
+                    title: 'Kira Sözleşmesi',
+                    fileName: ContractPdf.fileName(value),
+                    generate: () =>
+                        ContractPdf.build(ref.read(pdfServiceProvider), value),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: contract.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => _CenteredMessage(
@@ -146,6 +226,7 @@ class ContractDetailScreen extends ConsumerWidget {
           isBusy: isBusy,
           onSign: (signer) => _openSignature(context, value, signer),
           onWithdraw: () => _withdraw(context, ref, value),
+          onObject: () => _objectToContract(context, ref, value),
         ),
         null => null,
       },
@@ -302,8 +383,322 @@ class _ContractDetailBody extends StatelessWidget {
             ),
           ],
         ),
+        if (contract.status == ContractStatus.active ||
+            contract.status == ContractStatus.expired)
+          _EvictionSection(contract: contract, isLandlordView: isLandlordView),
       ],
     );
+  }
+}
+
+/// Tahliye taahhütnamesi bölümü (aktif ve süresi dolmuş sözleşmeler).
+///
+/// Taahhütname isteğe bağlıdır; ev sahibi talep eder, kiracı imzalar veya
+/// itiraz eder. Bölüm, role ve talebin durumuna göre bilgi ve butonlar
+/// gösterir.
+class _EvictionSection extends ConsumerWidget {
+  const _EvictionSection({
+    required this.contract,
+    required this.isLandlordView,
+  });
+
+  final Contract contract;
+  final bool isLandlordView;
+
+  void _showSnack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openRequest(
+    BuildContext context,
+    EvictionCommitment? existing,
+  ) async {
+    final EvictionCommitment? saved = await Navigator.of(context).push(
+      MaterialPageRoute<EvictionCommitment>(
+        builder: (_) =>
+            EvictionRequestScreen(contract: contract, existing: existing),
+      ),
+    );
+    if (saved == null || !context.mounted) return;
+    _showSnack(context, 'Tahliye taahhütnamesi talebi kiracıya gönderildi.');
+  }
+
+  Future<void> _openReview(
+    BuildContext context,
+    EvictionCommitment commitment,
+  ) async {
+    final EvictionCommitment? updated = await Navigator.of(context).push(
+      MaterialPageRoute<EvictionCommitment>(
+        builder: (_) => EvictionCommitmentScreen(
+          contract: contract,
+          commitment: commitment,
+        ),
+      ),
+    );
+    if (updated == null || !context.mounted) return;
+    _showSnack(
+      context,
+      updated.isSigned
+          ? 'Tahliye taahhütnamesini imzaladınız.'
+          : 'İtirazınız ev sahibine iletildi.',
+    );
+  }
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final bool confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Talebi iptal et'),
+            content: const Text(
+              'Kiracıya gönderilen tahliye taahhütnamesi talebi iptal '
+              'edilecek. Dilerseniz daha sonra yeni bir talep '
+              'gönderebilirsiniz.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Vazgeç'),
+              ),
+              FilledButton(
+                key: const Key('detail_eviction_cancel_confirm'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('İptal Et'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+
+    try {
+      await ref.read(evictionActionsProvider.notifier).cancel(contract);
+      if (context.mounted) _showSnack(context, 'Talep iptal edildi.');
+    } catch (error) {
+      if (!context.mounted) return;
+      _showSnack(
+        context,
+        contractErrorMessage(
+          error,
+          fallback: 'Talep iptal edilemedi. Lütfen tekrar deneyin.',
+        ),
+      );
+    }
+  }
+
+  void _openPdf(BuildContext context, WidgetRef ref, EvictionCommitment value) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PdfPreviewScreen(
+          title: 'Tahliye Taahhütnamesi',
+          fileName: EvictionPdf.fileName(contract),
+          generate: () =>
+              EvictionPdf.build(ref.read(pdfServiceProvider), contract, value),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<EvictionCommitment?> commitment = ref.watch(
+      evictionCommitmentProvider(contract.id),
+    );
+    // autoDispose işlem provider'ı iptal sürerken kapanmasın diye dinlenir.
+    final bool isBusy = ref.watch(evictionActionsProvider).isLoading;
+
+    return _Section(
+      key: const Key('detail_eviction'),
+      title: 'Tahliye Taahhütnamesi',
+      icon: Icons.assignment_turned_in_outlined,
+      children: commitment.when(
+        loading: () => const [
+          Padding(
+            padding: EdgeInsets.all(8),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ],
+        error: (error, _) => [
+          _EmptyNote(
+            contractErrorMessage(
+              error,
+              fallback: 'Taahhütname yüklenemedi. Lütfen tekrar deneyin.',
+            ),
+          ),
+        ],
+        data: (value) => isLandlordView
+            ? _landlordChildren(context, ref, value, isBusy)
+            : _tenantChildren(context, ref, value),
+      ),
+    );
+  }
+
+  List<Widget> _landlordChildren(
+    BuildContext context,
+    WidgetRef ref,
+    EvictionCommitment? value,
+    bool isBusy,
+  ) {
+    final bool isActive = contract.status == ContractStatus.active;
+    switch (value?.status) {
+      case null:
+      case EvictionStatus.cancelled:
+        if (!isActive) {
+          return const [_EmptyNote('Tahliye taahhütnamesi alınmadı.')];
+        }
+        final bool isOpen = isEvictionWindowOpen(contract);
+        return [
+          _EmptyNote(
+            isOpen
+                ? 'Kiracının taşınmasının üzerinden $evictionWaitingDays gün '
+                      'geçti. Dilerseniz tahliye taahhütnamesi '
+                      'gönderebilirsiniz (isteğe bağlı).'
+                : evictionTooEarlyMessage(evictionAvailableFrom(contract)),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const Key('detail_eviction_request'),
+            onPressed: isOpen && !isBusy
+                ? () => _openRequest(context, value)
+                : null,
+            icon: const Icon(Icons.send_outlined),
+            label: const Text('Taahhütname Talep Et'),
+          ),
+        ];
+      case EvictionStatus.requested:
+        return [
+          _Field('Durum', 'Kiracının yanıtı bekleniyor'),
+          _Field('Tahliye tarihi', Formatters.date(value!.evictionDate)),
+          _Field('Gönderildi', Formatters.dateTime(value.requestedAt)),
+          const SizedBox(height: 8),
+          ..._signatureTiles(value),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('detail_eviction_cancel'),
+            onPressed: isBusy ? null : () => _cancel(context, ref),
+            icon: const Icon(Icons.close),
+            label: const Text('Talebi İptal Et'),
+          ),
+        ];
+      case EvictionStatus.objected:
+        return [
+          ObjectionNote(
+            key: const Key('detail_eviction_objection'),
+            title: 'Kiracı itiraz etti',
+            objection: value!.objection ?? '',
+            objectedAt: value.objectedAt,
+          ),
+          const SizedBox(height: 8),
+          _Field('Önerilen tarih', Formatters.date(value.evictionDate)),
+          const SizedBox(height: 12),
+          if (isActive)
+            FilledButton.tonalIcon(
+              key: const Key('detail_eviction_resend'),
+              onPressed: isBusy ? null : () => _openRequest(context, value),
+              icon: const Icon(Icons.edit_calendar_outlined),
+              label: const Text('Düzenle ve Yeniden Gönder'),
+            ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('detail_eviction_cancel'),
+            onPressed: isBusy ? null : () => _cancel(context, ref),
+            icon: const Icon(Icons.close),
+            label: const Text('Talebi İptal Et'),
+          ),
+        ];
+      case EvictionStatus.signed:
+        return _signedChildren(context, ref, value!);
+    }
+  }
+
+  List<Widget> _tenantChildren(
+    BuildContext context,
+    WidgetRef ref,
+    EvictionCommitment? value,
+  ) {
+    switch (value?.status) {
+      case null:
+      case EvictionStatus.cancelled:
+        return const [
+          _EmptyNote('Ev sahibi tahliye taahhütnamesi talep etmedi.'),
+        ];
+      case EvictionStatus.requested:
+        return [
+          const _EmptyNote(
+            'Ev sahibiniz tahliye taahhütnamesi talep etti. Belgeyi '
+            'inceleyip imzalayabilir veya itiraz edebilirsiniz.',
+          ),
+          const SizedBox(height: 8),
+          _Field('Tahliye tarihi', Formatters.date(value!.evictionDate)),
+          const SizedBox(height: 8),
+          ..._signatureTiles(value),
+          if (contract.status == ContractStatus.active) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('detail_eviction_review'),
+              onPressed: () => _openReview(context, value),
+              icon: const Icon(Icons.rate_review_outlined),
+              label: const Text('İncele ve Yanıtla'),
+            ),
+          ],
+        ];
+      case EvictionStatus.objected:
+        return [
+          ObjectionNote(
+            key: const Key('detail_eviction_objection'),
+            title: 'İtirazınız ev sahibine iletildi',
+            objection: value!.objection ?? '',
+            objectedAt: value.objectedAt,
+          ),
+        ];
+      case EvictionStatus.signed:
+        return _signedChildren(context, ref, value!);
+    }
+  }
+
+  /// Taahhütnamenin iki imzası. Sıra: önce ev sahibi (talebi gönderirken),
+  /// sonra kiracı.
+  List<Widget> _signatureTiles(EvictionCommitment value) {
+    return [
+      _SignatureTile(
+        key: const Key('detail_eviction_signature_landlord'),
+        title: '1. Ev Sahibi',
+        signUrl: value.landlordSignUrl,
+        signedAt: value.landlordSignedAt,
+      ),
+      const SizedBox(height: 12),
+      _SignatureTile(
+        key: const Key('detail_eviction_signature'),
+        title: '2. Kiracı',
+        signUrl: value.tenantSignUrl,
+        signedAt: value.commitmentDate,
+      ),
+    ];
+  }
+
+  List<Widget> _signedChildren(
+    BuildContext context,
+    WidgetRef ref,
+    EvictionCommitment value,
+  ) {
+    return [
+      _Field(
+        'Taahhüt tarihi',
+        Formatters.date(value.commitmentDate ?? value.requestedAt),
+      ),
+      _Field('Tahliye tarihi', Formatters.date(value.evictionDate)),
+      const SizedBox(height: 8),
+      ..._signatureTiles(value),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(
+        key: const Key('detail_eviction_pdf'),
+        onPressed: () => _openPdf(context, ref, value),
+        icon: const Icon(Icons.picture_as_pdf_outlined),
+        label: const Text('Taahhütname PDF'),
+      ),
+    ];
   }
 }
 
@@ -577,6 +972,7 @@ class _ActionBar extends StatelessWidget {
     required this.isBusy,
     required this.onSign,
     required this.onWithdraw,
+    required this.onObject,
   });
 
   final Contract contract;
@@ -584,6 +980,7 @@ class _ActionBar extends StatelessWidget {
   final bool isBusy;
   final void Function(SignatureSigner signer) onSign;
   final VoidCallback onWithdraw;
+  final VoidCallback onObject;
 
   @override
   Widget build(BuildContext context) {
@@ -591,11 +988,27 @@ class _ActionBar extends StatelessWidget {
     final Widget? child;
 
     if (!isLandlordView && isPending && !contract.isTenantSigned) {
-      child = FilledButton.icon(
-        key: const Key('detail_sign'),
-        onPressed: isBusy ? null : () => onSign(SignatureSigner.tenant),
-        icon: const Icon(Icons.draw_outlined),
-        label: const Text('Sözleşmeyi İmzala'),
+      // Kiracı imzalar veya itiraz eder.
+      child = Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('detail_object'),
+              onPressed: isBusy ? null : onObject,
+              icon: const Icon(Icons.feedback_outlined),
+              label: const Text('İtiraz Et'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('detail_sign'),
+              onPressed: isBusy ? null : () => onSign(SignatureSigner.tenant),
+              icon: const Icon(Icons.draw_outlined),
+              label: const Text('İmzala'),
+            ),
+          ),
+        ],
       );
     } else if (isLandlordView &&
         isPending &&

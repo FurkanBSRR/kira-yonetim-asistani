@@ -158,6 +158,20 @@ class ContractActionsController extends AsyncNotifier<void> {
     });
   }
 
+  /// Kiracı itirazı: sözleşme taslağa döner, not ev sahibine iletilir.
+  Future<Contract> objectToContract(Contract contract, String objection) {
+    return _run(() {
+      final AppUser user = _currentUser();
+      return ref
+          .read(contractRepositoryProvider)
+          .objectToContract(
+            contractId: contract.id,
+            tenant: user,
+            objection: objection,
+          );
+    });
+  }
+
   Future<Contract> _run(Future<Contract> Function() action) async {
     state = const AsyncLoading();
     try {
@@ -443,6 +457,12 @@ class ContractWizardController extends Notifier<ContractWizardState> {
       status: status,
       landlordSignUrl: editing?.landlordSignUrl,
       tenantSignUrl: editing?.tenantSignUrl,
+      // Kiracının itiraz notu taslakta görünmeye devam eder; sözleşme
+      // yeniden kiracıya gönderilince temizlenir.
+      tenantObjection: status == ContractStatus.draft
+          ? editing?.tenantObjection
+          : null,
+      objectedAt: status == ContractStatus.draft ? editing?.objectedAt : null,
       createdAt: editing?.createdAt ?? DateTime.now(),
     );
 

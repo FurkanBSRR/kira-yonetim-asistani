@@ -337,6 +337,34 @@ class MockData {
     },
   ];
 
+  // ---------------------------------------------------------------------------
+  // Tahliye taahhütnameleri: eviction_commitments/{contractId}
+  // Belge kimliği sözleşme kimliğiyle aynıdır (sözleşme başına bir taahhüt).
+  // İsteğe bağlıdır: aktif sözleşmede ev sahibi talep eder, kiracı imzalar
+  // veya itiraz eder. Talep, kiracının taşınmasından 30 gün sonra açılabilir.
+  // - contract_002 (Ayşe → Zeynep): imzalanmış taahhüt.
+  // - contract_001 (Ahmet → Mehmet): talep yok; ev sahibinin talep açıp
+  //   kiracının imzalaması / itiraz etmesi akışını denemek için.
+  // ---------------------------------------------------------------------------
+
+  static final List<Map<String, dynamic>> evictionCommitments = [
+    {
+      'contractId': 'contract_002',
+      'status': 'signed',
+      // Kira 01.01.2026'da başladı; talep 30 günlük süreden sonra açıldı.
+      'evictionDate': DateTime(2026, 12, 31),
+      'requestedAt': DateTime(2026, 2, 2, 9, 30),
+      // Önce ev sahibi (talebi gönderirken), sonra kiracı imzaladı.
+      'landlordSignUrl': sampleTenantSignatureDataUrl,
+      'landlordSignedAt': DateTime(2026, 2, 2, 9, 30),
+      'commitmentDate': DateTime(2026, 2, 3, 18, 10),
+      'tenantSignUrl': sampleTenantSignatureDataUrl,
+      'objection': null,
+      'objectedAt': null,
+      'createdAt': DateTime(2026, 2, 2, 9, 30),
+    },
+  ];
+
   /// Sözleşmeye kopyalanan taraf bilgileri (`landlordName`,
   /// `landlordTcNo`, `landlordPhone` veya `tenant…`): [users] listesindeki
   /// profilden üretilir, böylece mock veriler kendi içinde tutarlı kalır.

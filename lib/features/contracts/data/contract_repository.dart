@@ -56,6 +56,15 @@ abstract class ContractRepository {
     required String contractId,
     required String landlordId,
   });
+
+  /// Kiracı itirazı: kiracı imzalamak yerine neye itiraz ettiğini yazar;
+  /// sözleşme `draft` durumuna döner ve not (`tenantObjection`) ev sahibine
+  /// görünür. Kurallar: [checkCanObjectToContract].
+  Future<Contract> objectToContract({
+    required String contractId,
+    required AppUser tenant,
+    required String objection,
+  });
 }
 
 /// Sözleşme işlemi hatası. [message] kullanıcıya gösterilebilecek Türkçe
@@ -184,6 +193,54 @@ void checkCanLandlordSign(Contract contract, {required String userId}) {
   if (contract.isLandlordSigned) {
     throw const ContractException(alreadySignedMessage);
   }
+}
+
+// -----------------------------------------------------------------------------
+// İtiraz (kiracı, kira sözleşmesi ve tahliye taahhütnamesi için ortak)
+// -----------------------------------------------------------------------------
+
+const int minObjectionLength = 10;
+const int maxObjectionLength = 500;
+
+const String onlyTenantCanObjectMessage =
+    'Bu sözleşmeye yalnızca kiracı itiraz edebilir.';
+const String tenantSignedCannotObjectMessage =
+    'Sözleşmeyi imzaladığınız için artık itiraz edemezsiniz.';
+
+/// İtiraz notunu doğrular; geçersizse Türkçe mesaj, geçerliyse `null`.
+/// Form alanı ve depo aynı kuralı kullanır.
+String? validateObjection(String? text) {
+  final String value = text?.trim() ?? '';
+  if (value.length < minObjectionLength) {
+    return 'Lütfen neye itiraz ettiğinizi en az $minObjectionLength '
+        'karakterle yazın.';
+  }
+  if (value.length > maxObjectionLength) {
+    return 'İtiraz notu en fazla $maxObjectionLength karakter olabilir.';
+  }
+  return null;
+}
+
+/// Kiracı bu sözleşmeye itiraz edebilir mi? İmzalamadan önce, yalnızca
+/// kiracıya gönderilmiş (`pending`) sözleşmede.
+void checkCanObjectToContract(
+  Contract contract, {
+  required String userId,
+  required String userEmail,
+  required String objection,
+}) {
+  if (contract.status != ContractStatus.pending) {
+    throw const ContractException(contractNotOpenForSigningMessage);
+  }
+  if (userId == contract.landlordId ||
+      Contract.normalizeEmail(userEmail) != contract.tenantEmail) {
+    throw const ContractException(onlyTenantCanObjectMessage);
+  }
+  if (contract.isTenantSigned) {
+    throw const ContractException(tenantSignedCannotObjectMessage);
+  }
+  final String? error = validateObjection(objection);
+  if (error != null) throw ContractException(error);
 }
 
 /// Ev sahibi sözleşmeyi taslağa geri çekebilir mi?

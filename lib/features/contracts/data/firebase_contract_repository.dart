@@ -124,6 +124,13 @@ class FirebaseContractRepository implements ContractRepository {
   }) async => throw _notAvailableYet;
 
   @override
+  Future<Contract> objectToContract({
+    required String contractId,
+    required AppUser tenant,
+    required String objection,
+  }) async => throw _notAvailableYet;
+
+  @override
   Future<Contract> withdrawToDraft({
     required String contractId,
     required String landlordId,

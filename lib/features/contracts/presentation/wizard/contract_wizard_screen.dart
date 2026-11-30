@@ -5,6 +5,7 @@ import '../../../auth/domain/app_user.dart';
 import '../../../auth/providers/auth_providers.dart';
 import '../../domain/contract.dart';
 import '../../providers/contract_providers.dart';
+import '../widgets/objection_dialog.dart';
 import 'steps/dates_step.dart';
 import 'steps/inventory_step.dart';
 import 'steps/payment_step.dart';
@@ -214,6 +215,18 @@ class _ContractWizardScreenState extends ConsumerState<ContractWizardScreen> {
         body: Column(
           children: [
             _StepHeader(step: step, total: total),
+            // Kiracı itiraz ettiyse not her adımda görünür; ev sahibi
+            // düzeltip yeniden gönderince temizlenir.
+            if (initial?.tenantObjection case final String objection)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ObjectionNote(
+                  key: const Key('wizard_objection'),
+                  title: 'Kiracının itirazı',
+                  objection: objection,
+                  objectedAt: initial?.objectedAt,
+                ),
+              ),
             Expanded(
               child: KeyedSubtree(key: ValueKey(step), child: stepWidget),
             ),

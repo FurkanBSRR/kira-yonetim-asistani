@@ -9,7 +9,9 @@ import 'package:rental_contract_app/features/auth/data/mock_auth_repository.dart
 import 'package:rental_contract_app/features/auth/providers/active_role_provider.dart';
 import 'package:rental_contract_app/features/auth/providers/auth_providers.dart';
 import 'package:rental_contract_app/features/contracts/data/mock_contract_repository.dart';
+import 'package:rental_contract_app/features/contracts/data/mock_eviction_repository.dart';
 import 'package:rental_contract_app/features/contracts/providers/contract_providers.dart';
+import 'package:rental_contract_app/features/contracts/providers/eviction_providers.dart';
 import 'package:rental_contract_app/main.dart';
 
 /// Uygulamayı gecikmesiz sahte depolarla ve boş cihaz ayarlarıyla başlatır.
@@ -40,6 +42,11 @@ Future<void> pumpApp(WidgetTester tester, {bool useMock = false}) async {
         }),
         contractRepositoryProvider.overrideWith((ref) {
           final repository = MockContractRepository(delay: Duration.zero);
+          ref.onDispose(repository.dispose);
+          return repository;
+        }),
+        evictionRepositoryProvider.overrideWith((ref) {
+          final repository = MockEvictionRepository(delay: Duration.zero);
           ref.onDispose(repository.dispose);
           return repository;
         }),

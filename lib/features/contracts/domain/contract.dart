@@ -83,6 +83,8 @@ class Contract {
     this.tenantName,
     this.tenantTcNo,
     this.tenantPhone,
+    this.tenantObjection,
+    this.objectedAt,
     required this.createdAt,
   }) : tenantEmail = normalizeEmail(tenantEmail),
        inventoryList = List.unmodifiable(inventoryList),
@@ -133,6 +135,12 @@ class Contract {
   final String? tenantName;
   final String? tenantTcNo;
   final String? tenantPhone;
+
+  /// Kiracının imzalamak yerine yazdığı itiraz notu. İtiraz edilen sözleşme
+  /// taslağa döner; ev sahibi notu görüp düzeltir ve yeniden gönderir.
+  /// Yeniden gönderilince (`pending`) temizlenir.
+  final String? tenantObjection;
+  final DateTime? objectedAt;
   final DateTime createdAt;
 
   /// Yıllık kira her zaman aylık kiradan hesaplanır.
@@ -147,6 +155,10 @@ class Contract {
   /// Ev sahibi, kiracı imzalamadan önce `pending` sözleşmeyi taslağa
   /// döndürebilir ("Geri çek").
   bool get canWithdraw => status == ContractStatus.pending && !isTenantSigned;
+
+  /// Kiracı bu sözleşmeye itiraz etmiş ve ev sahibi henüz yeniden
+  /// göndermemiş.
+  bool get hasObjection => tenantObjection != null;
 
   static String normalizeEmail(String email) => email.trim().toLowerCase();
 
@@ -179,6 +191,8 @@ class Contract {
       tenantName: map['tenantName'] as String?,
       tenantTcNo: map['tenantTcNo'] as String?,
       tenantPhone: map['tenantPhone'] as String?,
+      tenantObjection: map['tenantObjection'] as String?,
+      objectedAt: _parseOptionalDate(map['objectedAt']),
       createdAt: _parseDate(map['createdAt']),
     );
   }
@@ -216,7 +230,8 @@ class Contract {
   }
 
   /// Not: null olabilen alanlar (ör. [tenantId]) bu metotla null'a
-  /// çekilemez; gerekirse yeni bir [Contract] oluşturun.
+  /// çekilemez; gerekirse yeni bir [Contract] oluşturun. İstisna: itiraz
+  /// notu [clearObjection] ile temizlenir.
   Contract copyWith({
     String? id,
     String? tenantId,
@@ -231,6 +246,9 @@ class Contract {
     String? tenantName,
     String? tenantTcNo,
     String? tenantPhone,
+    String? tenantObjection,
+    DateTime? objectedAt,
+    bool clearObjection = false,
   }) {
     return Contract(
       id: id ?? this.id,
@@ -260,6 +278,10 @@ class Contract {
       tenantName: tenantName ?? this.tenantName,
       tenantTcNo: tenantTcNo ?? this.tenantTcNo,
       tenantPhone: tenantPhone ?? this.tenantPhone,
+      tenantObjection: clearObjection
+          ? null
+          : tenantObjection ?? this.tenantObjection,
+      objectedAt: clearObjection ? null : objectedAt ?? this.objectedAt,
       createdAt: createdAt,
     );
   }
