@@ -67,6 +67,76 @@ class MockContractRepository implements ContractRepository {
     return contract;
   }
 
+  @override
+  Future<Contract> signAsTenant({
+    required String contractId,
+    required String tenantId,
+    required String tenantEmail,
+    required String signUrl,
+  }) async {
+    await Future<void>.delayed(delay);
+    final int index = _indexOf(contractId);
+    checkCanTenantSign(
+      _contracts[index],
+      userId: tenantId,
+      userEmail: tenantEmail,
+    );
+
+    final Contract signed = _contracts[index].copyWith(
+      tenantId: tenantId,
+      tenantSignUrl: signUrl,
+      tenantSignedAt: DateTime.now(),
+    );
+    _contracts[index] = signed;
+    _notify();
+    return signed;
+  }
+
+  @override
+  Future<Contract> signAsLandlord({
+    required String contractId,
+    required String landlordId,
+    required String signUrl,
+  }) async {
+    await Future<void>.delayed(delay);
+    final int index = _indexOf(contractId);
+    checkCanLandlordSign(_contracts[index], userId: landlordId);
+
+    final Contract signed = _contracts[index].copyWith(
+      landlordSignUrl: signUrl,
+      landlordSignedAt: DateTime.now(),
+      status: ContractStatus.active,
+    );
+    _contracts[index] = signed;
+    _notify();
+    return signed;
+  }
+
+  @override
+  Future<Contract> withdrawToDraft({
+    required String contractId,
+    required String landlordId,
+  }) async {
+    await Future<void>.delayed(delay);
+    final int index = _indexOf(contractId);
+    checkCanWithdraw(_contracts[index], userId: landlordId);
+
+    final Contract draft = _contracts[index].copyWith(
+      status: ContractStatus.draft,
+    );
+    _contracts[index] = draft;
+    _notify();
+    return draft;
+  }
+
+  int _indexOf(String contractId) {
+    final int index = _contracts.indexWhere((c) => c.id == contractId);
+    if (index == -1) {
+      throw const ContractException('Sözleşme bulunamadı.');
+    }
+    return index;
+  }
+
   /// Provider kapatıldığında akışı serbest bırakır.
   void dispose() {
     _changes.close();

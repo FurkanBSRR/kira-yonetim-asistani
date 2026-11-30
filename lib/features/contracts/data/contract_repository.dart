@@ -20,6 +20,32 @@ abstract class ContractRepository {
   /// gönderilmiş, aktif veya süresi dolmuş sözleşmeler kilitlidir
   /// (bkz. [checkContractEditable]).
   Future<Contract> updateContract(Contract contract);
+
+  /// Kiracı imzası (imza sırasında ilk adım). [tenantId] ve [tenantEmail]
+  /// oturumdaki kullanıcıdan gelir. İmza adresi, imza zamanı ve `tenantId`
+  /// yazılır; sözleşme `pending` kalır ve artık hiçbir maddesi
+  /// değiştirilemez. Kurallar: [checkCanTenantSign].
+  Future<Contract> signAsTenant({
+    required String contractId,
+    required String tenantId,
+    required String tenantEmail,
+    required String signUrl,
+  });
+
+  /// Ev sahibi imzası (son adım). Sözleşme `active` olur ve kilitlenir.
+  /// Kurallar: [checkCanLandlordSign].
+  Future<Contract> signAsLandlord({
+    required String contractId,
+    required String landlordId,
+    required String signUrl,
+  });
+
+  /// "Geri çek": kiracı henüz imzalamadıysa ev sahibi `pending` sözleşmeyi
+  /// `draft` durumuna döndürür. Kurallar: [checkCanWithdraw].
+  Future<Contract> withdrawToDraft({
+    required String contractId,
+    required String landlordId,
+  });
 }
 
 /// Sözleşme işlemi hatası. [message] kullanıcıya gösterilebilecek Türkçe
@@ -70,5 +96,80 @@ void checkContractBusinessRules(Contract contract) {
     throw const ContractException(
       'Bitiş tarihi başlangıç tarihinden sonra olmalıdır.',
     );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// İmza ve geri çekme kuralları (Faz 2). Firebase adımında aynı kurallar
+// `firestore.rules` içinde uygulanacak; bu fonksiyonlar kullanıcıya genel
+// yetki hatası yerine anlaşılır bir mesaj gösterilmesini sağlar.
+// -----------------------------------------------------------------------------
+
+const String contractNotOpenForSigningMessage =
+    'Bu sözleşme imzaya açık değil.';
+const String onlyTenantCanSignMessage =
+    'Bu sözleşmeyi yalnızca kiracı imzalayabilir.';
+const String ownContractAsTenantMessage =
+    'Kendi sözleşmenizi kiracı olarak imzalayamazsınız.';
+const String alreadySignedMessage = 'Bu sözleşmeyi zaten imzaladınız.';
+const String onlyLandlordCanSignMessage =
+    'Bu sözleşmeyi yalnızca ev sahibi imzalayabilir.';
+const String tenantMustSignFirstMessage =
+    'Önce kiracının sözleşmeyi imzalaması gerekir.';
+const String onlyLandlordCanWithdrawMessage =
+    'Sözleşmeyi yalnızca ev sahibi geri çekebilir.';
+const String onlyPendingCanBeWithdrawnMessage =
+    'Yalnızca imza bekleyen sözleşmeler geri çekilebilir.';
+const String tenantSignedCannotWithdrawMessage =
+    'Kiracı sözleşmeyi imzaladığı için geri çekilemez.';
+
+/// Kiracı imzalayabilir mi? Bir kullanıcı hem ev sahibi hem kiracı
+/// olabildiği için rol değil, bu sözleşmenin ev sahibi olup olmadığı
+/// (`userId != landlordId`) kontrol edilir.
+void checkCanTenantSign(
+  Contract contract, {
+  required String userId,
+  required String userEmail,
+}) {
+  if (contract.status != ContractStatus.pending) {
+    throw const ContractException(contractNotOpenForSigningMessage);
+  }
+  if (userId == contract.landlordId) {
+    throw const ContractException(ownContractAsTenantMessage);
+  }
+  if (Contract.normalizeEmail(userEmail) != contract.tenantEmail) {
+    throw const ContractException(onlyTenantCanSignMessage);
+  }
+  if (contract.isTenantSigned) {
+    throw const ContractException(alreadySignedMessage);
+  }
+}
+
+/// Ev sahibi imzalayabilir mi? Yalnızca kiracı imzaladıktan sonra.
+void checkCanLandlordSign(Contract contract, {required String userId}) {
+  if (userId != contract.landlordId) {
+    throw const ContractException(onlyLandlordCanSignMessage);
+  }
+  if (contract.status != ContractStatus.pending) {
+    throw const ContractException(contractNotOpenForSigningMessage);
+  }
+  if (!contract.isTenantSigned) {
+    throw const ContractException(tenantMustSignFirstMessage);
+  }
+  if (contract.isLandlordSigned) {
+    throw const ContractException(alreadySignedMessage);
+  }
+}
+
+/// Ev sahibi sözleşmeyi taslağa geri çekebilir mi?
+void checkCanWithdraw(Contract contract, {required String userId}) {
+  if (userId != contract.landlordId) {
+    throw const ContractException(onlyLandlordCanWithdrawMessage);
+  }
+  if (contract.status != ContractStatus.pending) {
+    throw const ContractException(onlyPendingCanBeWithdrawnMessage);
+  }
+  if (contract.isTenantSigned) {
+    throw const ContractException(tenantSignedCannotWithdrawMessage);
   }
 }

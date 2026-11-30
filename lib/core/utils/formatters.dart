@@ -30,6 +30,13 @@ class Formatters {
     return '$day.$month.${date.year}';
   }
 
+  /// `DateTime(2026, 11, 29, 18, 5)` → `29.11.2026 18:05`
+  static String dateTime(DateTime value) {
+    final String hour = value.hour.toString().padLeft(2, '0');
+    final String minute = value.minute.toString().padLeft(2, '0');
+    return '${date(value)} $hour:$minute';
+  }
+
   /// `TR180006200119000006672315` → `TR18 0006 2001 1900 0006 6723 15`
   static String iban(String iban) {
     final String clean = iban.replaceAll(' ', '').toUpperCase();

@@ -11,6 +11,7 @@ class ContractCard extends StatelessWidget {
     required this.contract,
     required this.showTenantEmail,
     this.onTap,
+    this.actionHint,
   });
 
   final Contract contract;
@@ -18,6 +19,9 @@ class ContractCard extends StatelessWidget {
   /// Ev sahibi görünümünde kiracının e-postası da gösterilir.
   final bool showTenantEmail;
   final VoidCallback? onTap;
+
+  /// Kartın altında gösterilen ipucu (ör. "Düzenlemek için dokunun").
+  final String? actionHint;
 
   @override
   Widget build(BuildContext context) {
@@ -70,14 +74,14 @@ class ContractCard extends StatelessWidget {
                   icon: Icons.person_outline,
                   text: 'Kiracı: ${contract.tenantEmail}',
                 ),
-              if (onTap != null) ...[
+              if (onTap != null && actionHint != null) ...[
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Flexible(
                       child: Text(
-                        'Düzenlemek için dokunun',
+                        actionHint!,
                         overflow: TextOverflow.ellipsis,
                         style: meta?.copyWith(
                           color: theme.colorScheme.secondary,

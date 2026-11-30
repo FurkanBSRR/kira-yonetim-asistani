@@ -2,16 +2,24 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_config.dart';
 import '../data/auth_repository.dart';
 import '../data/firebase_auth_repository.dart';
+import '../data/mock_auth_repository.dart';
 import '../domain/app_user.dart';
 
-/// Uygulamanın kullandığı kimlik doğrulama deposu (Firebase).
+/// Uygulamanın kullandığı kimlik doğrulama deposu: varsayılan Firebase,
+/// `--dart-define=USE_MOCK=true` ile sahte (mock) depo.
 ///
 /// Testlerde `MockAuthRepository` ile değiştirilir (bkz.
 /// `test/helpers/test_app.dart`); ekranlar hangi deponun kullanıldığını
 /// bilmez.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  if (AppConfig.useMock) {
+    final MockAuthRepository repository = MockAuthRepository();
+    ref.onDispose(repository.dispose);
+    return repository;
+  }
   final FirebaseAuthRepository repository = FirebaseAuthRepository();
   ref.onDispose(repository.dispose);
   return repository;

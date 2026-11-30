@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:rental_contract_app/core/services/mock_signature_store.dart';
 import 'package:rental_contract_app/features/auth/data/mock_auth_repository.dart';
 import 'package:rental_contract_app/features/auth/providers/active_role_provider.dart';
 import 'package:rental_contract_app/features/auth/providers/auth_providers.dart';
@@ -36,6 +37,9 @@ Future<void> pumpApp(WidgetTester tester) async {
           ref.onDispose(repository.dispose);
           return repository;
         }),
+        signatureStoreProvider.overrideWithValue(
+          MockSignatureStore(delay: Duration.zero),
+        ),
       ],
       child: const RentalContractApp(),
     ),

@@ -8,6 +8,7 @@ import '../../auth/providers/auth_providers.dart';
 import '../data/contract_repository.dart';
 import '../domain/contract.dart';
 import '../providers/contract_providers.dart';
+import 'contract_detail_screen.dart';
 import 'widgets/contract_card.dart';
 import 'wizard/contract_wizard_screen.dart';
 
@@ -33,6 +34,29 @@ class ContractsHomeScreen extends ConsumerWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _openDetail(BuildContext context, Contract contract, UserRole role) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ContractDetailScreen(contractId: contract.id, viewerRole: role),
+      ),
+    );
+  }
+
+  /// Kartta gösterilecek ipucu: sırası gelen kişiye işlem önerir.
+  static String _actionHint(Contract contract, {required bool isLandlord}) {
+    if (contract.isEditable) return 'Düzenlemek için dokunun';
+    if (contract.status == ContractStatus.pending) {
+      if (!isLandlord && !contract.isTenantSigned) {
+        return 'İncelemek ve imzalamak için dokunun';
+      }
+      if (isLandlord && contract.isTenantSigned) {
+        return 'İmzanız bekleniyor, dokunun';
+      }
+    }
+    return 'İncelemek için dokunun';
   }
 
   /// Kullanıcının henüz sahip olmadığı rolü ekler ve görünümü o role
@@ -167,11 +191,12 @@ class ContractsHomeScreen extends ConsumerWidget {
                   key: ValueKey(contract.id),
                   contract: contract,
                   showTenantEmail: isLandlordView,
-                  // Şimdilik yalnızca taslaklar (ev sahibi tarafından)
-                  // açılabilir; diğer durumlar Faz 2'de detay ekranına gidecek.
+                  // Taslaklar sihirbazda düzenlenir; diğer tüm durumlar
+                  // detay / inceleme ekranında açılır.
                   onTap: isLandlordView && contract.isEditable
                       ? () => _openWizard(context, draft: contract)
-                      : null,
+                      : () => _openDetail(context, contract, activeRole),
+                  actionHint: _actionHint(contract, isLandlord: isLandlordView),
                 ),
           ],
         ),

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/constants/app_config.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
 import 'features/auth/presentation/auth_gate.dart';
@@ -14,8 +15,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Firebase (Auth + Firestore) bağlantısı. Ayarlar `flutterfire configure`
-  // ile üretilen firebase_options.dart dosyasından gelir.
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // ile üretilen firebase_options.dart dosyasından gelir. Mock modda
+  // (`--dart-define=USE_MOCK=true`) Firebase hiç kullanılmaz.
+  if (!AppConfig.useMock) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  }
 
   // Tarih ve para birimi biçimlendirmeleri için Türkçe yerel ayarlar.
   Intl.defaultLocale = 'tr_TR';

@@ -21,7 +21,12 @@ void main() {
       final contracts = await repository
           .watchLandlordContracts('user_landlord_001')
           .first;
-      expect(ids(contracts), ['contract_004', 'contract_003', 'contract_001']);
+      expect(ids(contracts), [
+        'contract_004',
+        'contract_006',
+        'contract_003',
+        'contract_001',
+      ]);
     },
   );
 
@@ -29,7 +34,7 @@ void main() {
     final contracts = await repository
         .watchTenantContracts('  MEHMET.Demir@example.com ')
         .first;
-    expect(ids(contracts), ['contract_001', 'contract_005']);
+    expect(ids(contracts), ['contract_006', 'contract_001', 'contract_005']);
   });
 
   test('kiracı taslakları görmez; taslak pending olunca görür', () async {
@@ -71,7 +76,7 @@ void main() {
       repository
           .watchLandlordContracts('user_landlord_001')
           .map((list) => list.length),
-      emitsInOrder([3, 4]),
+      emitsInOrder([4, 5]),
     );
 
     final saved = await repository.createContract(

@@ -105,6 +105,26 @@ class MockData {
   static Map<String, dynamic> get currentTenant =>
       users.firstWhere((u) => u['id'] == tenantMehmetId);
 
+  /// Örnek kiracı imzası: 300×100 şeffaf PNG, base64 `data:` adresi.
+  /// İmzayı gösteren kod hem `data:` hem `https:` adreslerini destekler;
+  /// diğer örneklerdeki `https://example.com/...` adresleri ise bilerek
+  /// yüklenemeyen adreslerdir ("İmza görüntülenemedi" durumu için).
+  static const String sampleTenantSignatureDataUrl =
+      'data:image/png;base64,'
+      'iVBORw0KGgoAAAANSUhEUgAAASwAAABkCAYAAAA8AQ3AAAACD0lEQVR42u3dy5EC'
+      'MQxFUfbEMaGQf0iwmjUUxm096ZwqthTjti7d/OZ2AwAAAAAAAAAAAAAAAAAAAAAA'
+      'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGOD+93j+36wGUDZQ725WCygfKuEC4kIl'
+      'XPvW20rt38tWrMkBXt0cVvb3TwpWcd8TrTVuHKqd92WgDNWJNbW+YQe98v12HCqX'
+      'jXsj5epArJxtLQ5W1ftOD5WpFitnW0VDPWF4BYojAZmw2U4OVbehFiqOh6Pzxqsy'
+      'WMlDLlKUC0a3jVh1uJIGX6goH4rOly0pMRAqYobLY5pzplgtDEJFbBi6vM6SfEZ4'
+      'xd/gIwm0CULK5p3yDtzODw+LFC3OXhJfC+q4R3Z9n1SoaHWpVTkKkz9D5rt5TQ6q'
+      'YPWPw9ShEynBEquwaBm87wOmFEIwJlano2EIES2PLSJaQoVLQ7Eqf9bjrApnWR7T'
+      'Za+jVLpPEK3hsfo0Mr/49U47G9ESq8vD5Z0tKBYLQ7ceLrsY0RKr0uGyazEsfm4Y'
+      'EC2xAgJDIlZARFDECoiIllgBEdESKyAiWmIFHI3WytdHrChwJFo+6Ai0C5eVA8qH'
+      'y0oBpeNlRQAAAIAFV/1TVO98A1HhEToQITcxMwxWaGaIpqyPXTh4aKyl6KQdDwUw'
+      'ZJ7VBQgMrtdRAHETICA9dI4QAAAAAAAAAAAAAAAAAAAAfOgFkgDZ5VQdEy4AAAAA'
+      'SUVORK5CYII=';
+
   // ---------------------------------------------------------------------------
   // Sözleşmeler: contracts/{contractId}
   // Tüm örneklerde depositAmount <= monthlyRent * 3 kuralına uyulmuştur.
@@ -145,6 +165,8 @@ class MockData {
       'landlordSignUrl':
           'https://example.com/signatures/contract_001_landlord.png',
       'tenantSignUrl': 'https://example.com/signatures/contract_001_tenant.png',
+      'tenantSignedAt': DateTime(2026, 2, 21, 10, 15),
+      'landlordSignedAt': DateTime(2026, 2, 21, 19, 40),
       'createdAt': DateTime(2026, 2, 20, 13, 10),
     },
     // 2) Aktif sözleşme: bitişine 1 aydan az kalmış (hatırlatıcı testi için).
@@ -175,13 +197,18 @@ class MockData {
       'landlordSignUrl':
           'https://example.com/signatures/contract_002_landlord.png',
       'tenantSignUrl': 'https://example.com/signatures/contract_002_tenant.png',
+      'tenantSignedAt': DateTime(2025, 12, 16, 9, 5),
+      'landlordSignedAt': DateTime(2025, 12, 16, 14, 30),
       'createdAt': DateTime(2025, 12, 15, 10, 0),
     },
-    // 3) İmza bekleyen sözleşme: ev sahibi imzaladı, kiracı bekleniyor.
+    // 3) İmza bekleyen sözleşme: kiracıya gönderildi, henüz kimse
+    //    imzalamadı. İmza sırası: önce kiracı, sonra ev sahibi. tenantId
+    //    kiracı imzalayınca dolar. Ev sahibi bu aşamada "Geri çek" ile
+    //    taslağa döndürebilir.
     {
       'id': 'contract_003',
       'landlordId': landlordAhmetId,
-      'tenantId': tenantEmreId,
+      'tenantId': null,
       'tenantEmail': 'emre.ozturk@example.com',
       'propertyAddress':
           'Kızılay Mah. Atatürk Bulvarı No: 112 D: 9, Çankaya / Ankara',
@@ -201,9 +228,10 @@ class MockData {
         'Ev sahibinin yazılı izni olmadan tadilat yapılamaz',
       ],
       'status': 'pending',
-      'landlordSignUrl':
-          'https://example.com/signatures/contract_003_landlord.png',
+      'landlordSignUrl': null,
       'tenantSignUrl': null,
+      'tenantSignedAt': null,
+      'landlordSignedAt': null,
       'createdAt': DateTime(2026, 11, 25, 17, 40),
     },
     // 4) Taslak sözleşme: henüz kiracı atanmadı, imza yok.
@@ -229,6 +257,8 @@ class MockData {
       'status': 'draft',
       'landlordSignUrl': null,
       'tenantSignUrl': null,
+      'tenantSignedAt': null,
+      'landlordSignedAt': null,
       'createdAt': DateTime(2026, 11, 28, 20, 5),
     },
     // 5) Süresi dolmuş sözleşme.
@@ -258,7 +288,42 @@ class MockData {
       'landlordSignUrl':
           'https://example.com/signatures/contract_005_landlord.png',
       'tenantSignUrl': 'https://example.com/signatures/contract_005_tenant.png',
+      'tenantSignedAt': DateTime(2025, 1, 21, 11, 0),
+      'landlordSignedAt': DateTime(2025, 1, 22, 8, 45),
       'createdAt': DateTime(2025, 1, 20, 9, 0),
+    },
+    // 6) İmza bekleyen sözleşme: kiracı imzaladı, ev sahibinin imzası
+    //    bekleniyor. Bu aşamada hiçbir madde değiştirilemez ve sözleşme
+    //    geri çekilemez; ev sahibi yalnızca kendi imzasını ekleyebilir.
+    {
+      'id': 'contract_006',
+      'landlordId': landlordAhmetId,
+      'tenantId': tenantMehmetId,
+      'tenantEmail': 'mehmet.demir@example.com',
+      'propertyAddress':
+          'Altunizade Mah. Kuşbakışı Cad. No: 27 D: 11, Üsküdar / İstanbul',
+      'propertyType': 'apartment',
+      'daskPolicyNo': '34-0105-9876543',
+      'monthlyRent': 30000.0,
+      'yearlyRent': 360000.0,
+      'depositAmount': 60000.0,
+      'landlordIban': 'TR180006200119000006672315',
+      'paymentMethod': 'bankTransfer',
+      'paymentDay': 7,
+      'startDate': DateTime(2027, 1, 1),
+      'endDate': DateTime(2028, 1, 1),
+      'inventoryList': ['Kombi', 'Ankastre fırın', 'Klima', 'Duşakabin'],
+      'specialTerms': [
+        'Alt kiralama yapılamaz',
+        'Aidat kiracıya aittir',
+        'Ev sahibinin yazılı izni olmadan tadilat yapılamaz',
+      ],
+      'status': 'pending',
+      'landlordSignUrl': null,
+      'tenantSignUrl': sampleTenantSignatureDataUrl,
+      'tenantSignedAt': DateTime(2026, 11, 29, 18, 20),
+      'landlordSignedAt': null,
+      'createdAt': DateTime(2026, 11, 27, 12, 30),
     },
   ];
 

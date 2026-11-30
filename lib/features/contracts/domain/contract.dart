@@ -75,6 +75,8 @@ class Contract {
     required this.status,
     this.landlordSignUrl,
     this.tenantSignUrl,
+    this.tenantSignedAt,
+    this.landlordSignedAt,
     required this.createdAt,
   }) : tenantEmail = normalizeEmail(tenantEmail),
        inventoryList = List.unmodifiable(inventoryList),
@@ -102,8 +104,15 @@ class Contract {
   final List<String> inventoryList;
   final List<String> specialTerms;
   final ContractStatus status;
+
+  /// İmza resminin adresi: base64 `data:` adresi veya `https:` adresi.
   final String? landlordSignUrl;
   final String? tenantSignUrl;
+
+  /// İmza zamanları. Firebase adımında sunucuda
+  /// (`FieldValue.serverTimestamp()`) yazılacak.
+  final DateTime? tenantSignedAt;
+  final DateTime? landlordSignedAt;
   final DateTime createdAt;
 
   /// Yıllık kira her zaman aylık kiradan hesaplanır.
@@ -111,6 +120,13 @@ class Contract {
 
   /// Yalnızca taslaklar düzenlenebilir; gönderilen/aktif sözleşmeler kilitlidir.
   bool get isEditable => status == ContractStatus.draft;
+
+  bool get isTenantSigned => tenantSignUrl != null;
+  bool get isLandlordSigned => landlordSignUrl != null;
+
+  /// Ev sahibi, kiracı imzalamadan önce `pending` sözleşmeyi taslağa
+  /// döndürebilir ("Geri çek").
+  bool get canWithdraw => status == ContractStatus.pending && !isTenantSigned;
 
   static String normalizeEmail(String email) => email.trim().toLowerCase();
 
@@ -135,11 +151,18 @@ class Contract {
       status: ContractStatus.fromValue(map['status'] as String),
       landlordSignUrl: map['landlordSignUrl'] as String?,
       tenantSignUrl: map['tenantSignUrl'] as String?,
+      tenantSignedAt: _parseOptionalDate(map['tenantSignedAt']),
+      landlordSignedAt: _parseOptionalDate(map['landlordSignedAt']),
       createdAt: _parseDate(map['createdAt']),
     );
   }
 
   /// Firestore'a yazılacak alanlar (şemadaki sırayla). `id` dahil değildir.
+  ///
+  /// `tenantSignedAt` / `landlordSignedAt` bilerek yazılmaz: bu tarihleri
+  /// istemci değil sunucu yazacak (`FieldValue.serverTimestamp()`). Firebase
+  /// adımında imza işlemleri bu alanları ayrıca ekleyecek; güvenlik
+  /// kurallarının `hasOnly` listesi de o adımda güncellenecek.
   Map<String, dynamic> toMap() {
     return {
       'landlordId': landlordId,
@@ -173,6 +196,8 @@ class Contract {
     ContractStatus? status,
     String? landlordSignUrl,
     String? tenantSignUrl,
+    DateTime? tenantSignedAt,
+    DateTime? landlordSignedAt,
   }) {
     return Contract(
       id: id ?? this.id,
@@ -194,6 +219,8 @@ class Contract {
       status: status ?? this.status,
       landlordSignUrl: landlordSignUrl ?? this.landlordSignUrl,
       tenantSignUrl: tenantSignUrl ?? this.tenantSignUrl,
+      tenantSignedAt: tenantSignedAt ?? this.tenantSignedAt,
+      landlordSignedAt: landlordSignedAt ?? this.landlordSignedAt,
       createdAt: createdAt,
     );
   }
@@ -205,4 +232,7 @@ class Contract {
     if (value is String) return DateTime.parse(value);
     throw ArgumentError('Unsupported date value: $value');
   }
+
+  static DateTime? _parseOptionalDate(Object? value) =>
+      value == null ? null : _parseDate(value);
 }

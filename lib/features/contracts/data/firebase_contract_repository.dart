@@ -92,6 +92,35 @@ class FirebaseContractRepository implements ContractRepository {
     }
   }
 
+  // İmza ve geri çekme işlemleri Faz 2'nin Firebase adımında yazılacak
+  // (imza tarihleri sunucuda `FieldValue.serverTimestamp()` ile, kurallar
+  // REST testleriyle kanıtlanarak). O zamana kadar anlaşılır bir hata verir;
+  // mock akış `--dart-define=USE_MOCK=true` ile denenebilir.
+  static const ContractException _notAvailableYet = ContractException(
+    'Bu özellik henüz etkin değil.',
+  );
+
+  @override
+  Future<Contract> signAsTenant({
+    required String contractId,
+    required String tenantId,
+    required String tenantEmail,
+    required String signUrl,
+  }) async => throw _notAvailableYet;
+
+  @override
+  Future<Contract> signAsLandlord({
+    required String contractId,
+    required String landlordId,
+    required String signUrl,
+  }) async => throw _notAvailableYet;
+
+  @override
+  Future<Contract> withdrawToDraft({
+    required String contractId,
+    required String landlordId,
+  }) async => throw _notAvailableYet;
+
   /// Sorgu sonucunu canlı dinler; hataları Türkçe [ContractException]'a
   /// çevirir.
   Stream<List<Contract>> _watch(Query<Map<String, dynamic>> query) {

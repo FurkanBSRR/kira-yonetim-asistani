@@ -43,7 +43,7 @@ Kodlamada aşağıdaki kuralları mutlaka uygula:
 
 ## 6. Firestore Veritabanı Şeması (Değiştirme)
 - `users/{userId}`: `fullName`, `email`, `tcNo`, `phone`, `roles` (liste: 'landlord' ve/veya 'tenant'), `createdAt` — bir kullanıcı hem ev sahibi hem kiracı olabilir. Roller kayıtta değil, ilk girişte seçilir; sonradan yalnızca eklenebilir (ekip kararı, 29.11.2026). İki rollü kullanıcı ana ekranda Ev Sahibi | Kiracı görünümü arasında geçer.
-- `contracts/{contractId}`: `landlordId`, `tenantId`, `tenantEmail`, `propertyAddress`, `propertyType`, `daskPolicyNo`, `monthlyRent`, `yearlyRent`, `depositAmount`, `landlordIban`, `paymentMethod`, `paymentDay`, `startDate`, `endDate`, `inventoryList`, `specialTerms`, `status` ('draft' | 'pending' | 'active' | 'expired'), `landlordSignUrl`, `tenantSignUrl`, `createdAt`
+- `contracts/{contractId}`: `landlordId`, `tenantId`, `tenantEmail`, `propertyAddress`, `propertyType`, `daskPolicyNo`, `monthlyRent`, `yearlyRent`, `depositAmount`, `landlordIban`, `paymentMethod`, `paymentDay`, `startDate`, `endDate`, `inventoryList`, `specialTerms`, `status` ('draft' | 'pending' | 'active' | 'expired'), `landlordSignUrl`, `tenantSignUrl`, `tenantSignedAt`, `landlordSignedAt`, `createdAt`
 - `contracts/{contractId}/payments/{monthId}`: `dueDate`, `amount`, `status` ('unpaid' | 'pending' | 'paid'), `receiptUrl`, `paidAt`
 - `eviction_commitments/{id}`: `contractId`, `evictionDate`, `commitmentDate`, `tenantSignUrl`, `createdAt`
 - `tcIndex/{tcNo}`: `uid` — yalnızca TC benzersizliği için (ekip kararı, 29.11.2026). Kayıtta `users/{uid}` ile aynı batch'te oluşturulur; kurallar okumayı, güncellemeyi ve silmeyi kapatır.
@@ -63,4 +63,4 @@ Kullanıcı açıkça bir sonraki faza geçildiğini söylemedikçe yalnızca ak
 - **"Geri çek":** Kiracı henüz imzalamadıysa ev sahibi `pending` sözleşmeyi `draft` durumuna döndürebilir.
 - **Ret akışı ertelendi:** Kiracı imzaladıktan sonra ev sahibi imzalamazsa sözleşme `pending` durumunda kalır.
 - **İmza dosyalarının saklanması:** Firestore'da base64 `data:` adresi mi yoksa Firebase Storage mı kullanılacağına Faz 2'nin Firebase adımında karar verilecek. İmza kaydetme `SignatureStore` arayüzünün arkasında olacak; imzayı gösteren kod hem `data:` hem `https:` adreslerini destekleyecek.
-- **Önerilen, henüz onaylanmamış alanlar:** `tenantSignedAt` / `landlordSignedAt`. Onaylanmadan şemaya ve koda eklenmeyecek.
+- **İmza tarihleri (onaylandı, ekip kararı, 30.11.2026):** `tenantSignedAt` / `landlordSignedAt` şemaya eklendi. Firebase adımında sunucuda `FieldValue.serverTimestamp()` ile yazılacak; güvenlik kuralı `== request.time` ile bunu zorunlu kılacak (istemci saati kabul edilmez).

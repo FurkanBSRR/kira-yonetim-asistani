@@ -37,7 +37,9 @@ void main() {
     expect(contract.toMap()['tenantEmail'], 'elif.arslan@example.com');
   });
 
-  test('toMap alanları Firestore şemasıyla birebir aynıdır', () {
+  // tenantSignedAt / landlordSignedAt şemada var ama istemci yazmaz:
+  // Firebase adımında sunucu (FieldValue.serverTimestamp()) yazacak.
+  test('toMap alanları Firestore şemasıyla aynıdır (imza tarihleri hariç)', () {
     expect(sampleContract().toMap().keys.toSet(), {
       'landlordId',
       'tenantId',
@@ -69,6 +71,22 @@ void main() {
       expect(roundTrip.toMap(), contract.toMap(), reason: contract.id);
       expect(contract.yearlyRent, map['yearlyRent'], reason: contract.id);
     }
+  });
+
+  test('imza tarihleri okunur; boşsa null kalır', () {
+    final signed = MockData.contracts.firstWhere(
+      (c) => c['id'] == 'contract_006',
+    );
+    final contract = Contract.fromMap('contract_006', signed);
+    expect(contract.tenantSignedAt, DateTime(2026, 11, 29, 18, 20));
+    expect(contract.landlordSignedAt, isNull);
+    expect(contract.isTenantSigned, isTrue);
+    expect(contract.isLandlordSigned, isFalse);
+    expect(contract.canWithdraw, isFalse);
+
+    final unsigned = sampleContract().copyWith(status: ContractStatus.pending);
+    expect(unsigned.tenantSignedAt, isNull);
+    expect(unsigned.canWithdraw, isTrue);
   });
 
   test('yalnızca taslaklar düzenlenebilir', () {

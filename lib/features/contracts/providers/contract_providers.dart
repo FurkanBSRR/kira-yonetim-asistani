@@ -1,22 +1,41 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_config.dart';
 import '../../../core/constants/mock_data.dart';
+import '../../../core/services/mock_signature_store.dart';
+import '../../../core/services/signature_store.dart';
 import '../../../core/utils/validators.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/providers/active_role_provider.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../data/contract_repository.dart';
 import '../data/firebase_contract_repository.dart';
+import '../data/mock_contract_repository.dart';
 import '../domain/contract.dart';
 
 // -----------------------------------------------------------------------------
 // Depo ve liste
 // -----------------------------------------------------------------------------
 
-/// Uygulamanın kullandığı sözleşme deposu (Firestore). Testlerde
+/// Uygulamanın kullandığı sözleşme deposu: varsayılan Firestore,
+/// `--dart-define=USE_MOCK=true` ile sahte (mock) depo. Testlerde
 /// `MockContractRepository` ile değiştirilir.
 final contractRepositoryProvider = Provider<ContractRepository>((ref) {
+  if (AppConfig.useMock) {
+    final MockContractRepository repository = MockContractRepository();
+    ref.onDispose(repository.dispose);
+    return repository;
+  }
   return FirebaseContractRepository();
+});
+
+/// İmza deposu. Şimdilik yalnızca mock uygulaması var (imzayı base64
+/// `data:` adresine çevirir); Firestore base64 mü Firebase Storage mı
+/// kullanılacağına Faz 2'nin Firebase adımında karar verilecek.
+final signatureStoreProvider = Provider<SignatureStore>((ref) {
+  return MockSignatureStore();
 });
 
 /// Ana ekranda açık olan role göre sözleşme listesi:
@@ -39,10 +58,118 @@ final userContractsProvider = StreamProvider<List<Contract>>((ref) {
   };
 });
 
+/// Detay ekranı için tek sözleşme: açık olan role göre listeden seçilir,
+/// böylece imza/geri çekme sonrası ekran kendiliğinden güncellenir.
+/// Sözleşme bu görünümde yoksa `null`.
+final contractByIdProvider = Provider.autoDispose
+    .family<AsyncValue<Contract?>, String>((ref, contractId) {
+      return ref
+          .watch(userContractsProvider)
+          .whenData(
+            (contracts) =>
+                contracts.where((c) => c.id == contractId).firstOrNull,
+          );
+    });
+
 /// Hata nesnesini kullanıcıya gösterilecek Türkçe mesaja çevirir.
-String contractErrorMessage(Object? error) {
+String contractErrorMessage(
+  Object? error, {
+  String fallback = 'Sözleşme kaydedilemedi. Lütfen tekrar deneyin.',
+}) {
   if (error is ContractException) return error.message;
-  return 'Sözleşme kaydedilemedi. Lütfen tekrar deneyin.';
+  if (error is SignatureStoreException) return error.message;
+  return fallback;
+}
+
+// -----------------------------------------------------------------------------
+// İmza ve geri çekme
+// -----------------------------------------------------------------------------
+
+/// İmzalama / geri çekme işleminin yükleniyor durumu. Hatalar çağırana
+/// fırlatılır; ekran Türkçe SnackBar gösterir.
+final contractActionsProvider =
+    AsyncNotifierProvider.autoDispose<ContractActionsController, void>(
+      ContractActionsController.new,
+    );
+
+class ContractActionsController extends AsyncNotifier<void> {
+  @override
+  Future<void> build() async {}
+
+  AppUser _currentUser() {
+    final AppUser? user = ref.read(authStateChangesProvider).value;
+    if (user == null) {
+      throw const ContractException(
+        'Oturum bulunamadı. Lütfen tekrar giriş yapın.',
+      );
+    }
+    return user;
+  }
+
+  /// İmzayı [SignatureStore]'a kaydeder, sonra sözleşmeye işler. Kurallar
+  /// imza yüklenmeden önce de kontrol edilir; böylece geçersiz bir işlemde
+  /// boşuna dosya yüklenmez.
+  Future<Contract> sign({
+    required Contract contract,
+    required SignatureSigner signer,
+    required Uint8List pngBytes,
+  }) {
+    return _run(() async {
+      final AppUser user = _currentUser();
+      switch (signer) {
+        case SignatureSigner.tenant:
+          checkCanTenantSign(contract, userId: user.id, userEmail: user.email);
+        case SignatureSigner.landlord:
+          checkCanLandlordSign(contract, userId: user.id);
+      }
+
+      final String signUrl = await ref
+          .read(signatureStoreProvider)
+          .saveSignature(
+            contractId: contract.id,
+            signer: signer,
+            pngBytes: pngBytes,
+          );
+      final ContractRepository repository = ref.read(
+        contractRepositoryProvider,
+      );
+      return switch (signer) {
+        SignatureSigner.tenant => repository.signAsTenant(
+          contractId: contract.id,
+          tenantId: user.id,
+          tenantEmail: user.email,
+          signUrl: signUrl,
+        ),
+        SignatureSigner.landlord => repository.signAsLandlord(
+          contractId: contract.id,
+          landlordId: user.id,
+          signUrl: signUrl,
+        ),
+      };
+    });
+  }
+
+  /// "Geri çek": kiracı imzalamadıysa sözleşmeyi taslağa döndürür.
+  Future<Contract> withdrawToDraft(Contract contract) {
+    return _run(() {
+      final AppUser user = _currentUser();
+      return ref
+          .read(contractRepositoryProvider)
+          .withdrawToDraft(contractId: contract.id, landlordId: user.id);
+    });
+  }
+
+  Future<Contract> _run(Future<Contract> Function() action) async {
+    state = const AsyncLoading();
+    try {
+      final Contract result = await action();
+      if (ref.mounted) state = const AsyncData(null);
+      return result;
+    } catch (error, stackTrace) {
+      if (ref.mounted) state = AsyncError(error, stackTrace);
+      rethrow;
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------
