@@ -23,7 +23,7 @@ import '../domain/contract.dart';
 /// `--dart-define=USE_MOCK=true` ile sahte (mock) depo. Testlerde
 /// `MockContractRepository` ile değiştirilir.
 final contractRepositoryProvider = Provider<ContractRepository>((ref) {
-  if (AppConfig.useMock) {
+  if (ref.watch(appUseMockProvider)) {
     final MockContractRepository repository = MockContractRepository();
     ref.onDispose(repository.dispose);
     return repository;

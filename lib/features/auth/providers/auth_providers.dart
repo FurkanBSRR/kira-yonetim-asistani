@@ -15,7 +15,7 @@ import '../domain/app_user.dart';
 /// `test/helpers/test_app.dart`); ekranlar hangi deponun kullanıldığını
 /// bilmez.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  if (AppConfig.useMock) {
+  if (ref.watch(appUseMockProvider)) {
     final MockAuthRepository repository = MockAuthRepository();
     ref.onDispose(repository.dispose);
     return repository;

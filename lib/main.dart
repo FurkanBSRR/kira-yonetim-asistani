@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/constants/app_config.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
+import 'core/widgets/demo_mode_banner.dart';
 import 'features/auth/presentation/auth_gate.dart';
 import 'features/auth/providers/active_role_provider.dart';
 
@@ -38,11 +39,13 @@ Future<void> main() async {
   );
 }
 
-class RentalContractApp extends StatelessWidget {
+class RentalContractApp extends ConsumerWidget {
   const RentalContractApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool useMock = ref.watch(appUseMockProvider);
+
     return MaterialApp(
       title: 'Kira Asistanı',
       debugShowCheckedModeBanner: false,
@@ -53,6 +56,10 @@ class RentalContractApp extends StatelessWidget {
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // Mock modda tüm ekranların sol alt köşesinde "Demo modu" şeridi.
+      builder: useMock
+          ? (context, child) => DemoModeBanner(child: child!)
+          : null,
       home: const AuthGate(),
     );
   }

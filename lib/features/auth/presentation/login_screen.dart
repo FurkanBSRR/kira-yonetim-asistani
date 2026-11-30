@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/constants/app_config.dart';
+import '../../../core/constants/mock_data.dart';
 import '../../../core/utils/validators.dart';
+import '../data/mock_auth_repository.dart';
+import '../domain/app_user.dart';
 import '../providers/auth_providers.dart';
 import 'register_screen.dart';
 
@@ -37,6 +41,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
   }
 
+  void _fillDemoAccount(String email) {
+    setState(() {
+      _emailController.text = email;
+      _passwordController.text = MockAuthRepository.demoPassword;
+    });
+  }
+
   void _openRegister() {
     Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
@@ -55,6 +66,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
 
     final bool isLoading = ref.watch(authControllerProvider).isLoading;
+    // Demo hesaplar yalnızca mock modda var; Firebase'de bu hesaplar yok.
+    final bool showDemoAccounts = ref.watch(appUseMockProvider);
     final ThemeData theme = Theme.of(context);
 
     return Scaffold(
@@ -157,6 +170,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ],
                     ),
+                    if (showDemoAccounts) ...[
+                      const SizedBox(height: 24),
+                      _DemoAccountsCard(
+                        onSelected: isLoading ? null : _fillDemoAccount,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -164,6 +183,75 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Yalnızca mock (demo) modda görünen, örnek hesapları tek dokunuşla
+/// dolduran kart. Hesaplar [MockData.users] listesinden gelir.
+class _DemoAccountsCard extends StatelessWidget {
+  const _DemoAccountsCard({required this.onSelected});
+
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return Card(
+      key: const Key('login_demo_accounts'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text('Demo hesaplar', style: theme.textTheme.titleSmall),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Bir hesaba dokunun, bilgiler doldurulsun. '
+                'Şifre: ${MockAuthRepository.demoPassword}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            for (final Map<String, dynamic> map in MockData.users)
+              _DemoAccountTile(
+                user: AppUser.fromMap(map['id'] as String, map),
+                onSelected: onSelected,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DemoAccountTile extends StatelessWidget {
+  const _DemoAccountTile({required this.user, required this.onSelected});
+
+  final AppUser user;
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final String roles = user.sortedRoles.map((role) => role.label).join(' + ');
+    return ListTile(
+      key: Key('login_demo_${user.email}'),
+      dense: true,
+      leading: Icon(
+        user.hasBothRoles
+            ? Icons.swap_horiz
+            : user.isLandlord
+            ? Icons.home_work_outlined
+            : Icons.person_outline,
+      ),
+      title: Text(user.fullName),
+      subtitle: Text('$roles • ${user.email}'),
+      onTap: onSelected == null ? null : () => onSelected!(user.email),
     );
   }
 }

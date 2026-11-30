@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:rental_contract_app/core/constants/app_config.dart';
 import 'package:rental_contract_app/core/services/mock_signature_store.dart';
 import 'package:rental_contract_app/features/auth/data/mock_auth_repository.dart';
 import 'package:rental_contract_app/features/auth/providers/active_role_provider.dart';
@@ -15,7 +16,11 @@ import 'package:rental_contract_app/main.dart';
 ///
 /// Ekran boyutu küçük bir telefona (360×780 dp) ayarlanır; böylece dar
 /// ekranlarda taşma (overflow) hatası olursa testler başarısız olur.
-Future<void> pumpApp(WidgetTester tester) async {
+///
+/// [useMock]: uygulamanın `--dart-define=USE_MOCK=true` ile açılmış gibi
+/// davranması (demo hesap kartı ve "Demo modu" şeridi). Depolar her iki
+/// durumda da sahte depolardır.
+Future<void> pumpApp(WidgetTester tester, {bool useMock = false}) async {
   tester.view.devicePixelRatio = 3.0;
   tester.view.physicalSize = const Size(1080, 2340);
   addTearDown(tester.view.reset);
@@ -27,6 +32,7 @@ Future<void> pumpApp(WidgetTester tester) async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
+        appUseMockProvider.overrideWithValue(useMock),
         authRepositoryProvider.overrideWith((ref) {
           final repository = MockAuthRepository(delay: Duration.zero);
           ref.onDispose(repository.dispose);
