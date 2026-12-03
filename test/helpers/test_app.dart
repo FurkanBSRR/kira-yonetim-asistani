@@ -35,6 +35,7 @@ import 'package:rental_contract_app/main.dart';
 Future<void> pumpApp(
   WidgetTester tester, {
   bool useMock = false,
+  bool showPresentationAccounts = true,
   FakeReminderNotifier? notifier,
 }) async {
   tester.view.devicePixelRatio = 3.0;
@@ -49,6 +50,9 @@ Future<void> pumpApp(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
         appUseMockProvider.overrideWithValue(useMock),
+        showPresentationAccountsProvider.overrideWithValue(
+          showPresentationAccounts,
+        ),
         authRepositoryProvider.overrideWith((ref) {
           final repository = MockAuthRepository(delay: Duration.zero);
           ref.onDispose(repository.dispose);

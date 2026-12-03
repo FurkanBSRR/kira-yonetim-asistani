@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_config.dart';
 import '../../../core/constants/mock_data.dart';
+import '../../../core/constants/presentation_accounts.dart';
 import '../../../core/utils/validators.dart';
 import '../data/mock_auth_repository.dart';
 import '../domain/app_user.dart';
@@ -41,10 +42,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
   }
 
-  void _fillDemoAccount(String email) {
+  void _fillDemoAccount(String email) =>
+      _fillAccount(email, MockAuthRepository.demoPassword);
+
+  void _fillAccount(String email, String password) {
     setState(() {
       _emailController.text = email;
-      _passwordController.text = MockAuthRepository.demoPassword;
+      _passwordController.text = password;
     });
   }
 
@@ -68,6 +72,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final bool isLoading = ref.watch(authControllerProvider).isLoading;
     // Demo hesaplar yalnızca mock modda var; Firebase'de bu hesaplar yok.
     final bool showDemoAccounts = ref.watch(appUseMockProvider);
+    // Gerçek Firebase'de sunum için hazırlanmış hesaplar.
+    final bool showPresentationAccounts =
+        !showDemoAccounts && ref.watch(showPresentationAccountsProvider);
     final ThemeData theme = Theme.of(context);
 
     return Scaffold(
@@ -176,6 +183,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onSelected: isLoading ? null : _fillDemoAccount,
                       ),
                     ],
+                    if (showPresentationAccounts) ...[
+                      const SizedBox(height: 24),
+                      _PresentationAccountsCard(
+                        onSelected: isLoading
+                            ? null
+                            : (email) => _fillAccount(
+                                email,
+                                PresentationAccounts.password,
+                              ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -252,6 +270,58 @@ class _DemoAccountTile extends StatelessWidget {
       title: Text(user.fullName),
       subtitle: Text('$roles • ${user.email}'),
       onTap: onSelected == null ? null : () => onSelected!(user.email),
+    );
+  }
+}
+
+/// Gerçek Firebase modunda sunum hesaplarını tek dokunuşla dolduran kart
+/// (bkz. `docs/demo_senaryosu.md`).
+class _PresentationAccountsCard extends StatelessWidget {
+  const _PresentationAccountsCard({required this.onSelected});
+
+  final ValueChanged<String>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Card(
+      key: const Key('login_presentation_accounts'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text('Sunum hesapları', style: theme.textTheme.titleSmall),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Bir hesaba dokunun, bilgiler doldurulsun; ardından '
+                '"Giriş Yap"a basın.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            for (final PresentationAccount account in PresentationAccounts.all)
+              ListTile(
+                key: Key('login_presentation_${account.email}'),
+                dense: true,
+                leading: Icon(
+                  account.isLandlord
+                      ? Icons.home_work_outlined
+                      : Icons.person_outline,
+                ),
+                title: Text(account.fullName),
+                subtitle: Text('${account.roleLabel} • ${account.email}'),
+                onTap: onSelected == null
+                    ? null
+                    : () => onSelected!(account.email),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -19,6 +19,9 @@ Sunumda uygulamanın ana akışını göstermek için adım adım plan:
 
 ### Demo hesapları (yalnızca sunum içindir)
 
+Giriş ekranının altındaki **"Sunum hesapları"** kartında bu iki hesap hazır durur:
+hesaba dokunun, e-posta ve şifre dolar, "Giriş Yap"a basın.
+
 | Rol | Ad | E-posta | Şifre |
 |---|---|---|---|
 | Ev sahibi | Selin Arslan | `demo.evsahibi@example.com` | `Demo2026!` |

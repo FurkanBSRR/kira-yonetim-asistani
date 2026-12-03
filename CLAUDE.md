@@ -79,5 +79,6 @@ Kullanıcı açıkça bir sonraki faza geçildiğini söylemedikçe yalnızca ak
 - **Dekontların saklanması:** Firestore'da base64 (Storage / Blaze gerekmez); fotoğraflar seçilirken küçültülür (1600 px, %70).
 - **Süresi dolan sözleşme:** Bitiş günü gelince uygulama açıldığında `active` → `expired` yapılır (ayrı `markExpired` metodu; `updateContract` kilidi korunur, yalnızca durum değişir).
 - **Hatırlatmalar:** Yerel bildirim (Android/iOS): bitişe 30 gün kala (iki tarafa), fesih bildirimi son gününden 5 gün önce (kiracıya; TBK m. 347, bitişten 15 gün önce), tahliye taahhütnamesi zamanı (ev sahibine). Web'de (Chrome) bildirim yoktur; bitişe 30 gün kala ana ekranda hatırlatma kartı, kiracıya detayda 15 gün kuralı notu gösterilir. Bildirim testi ve APK Furkan'ın bilgisayarında (Android ortamı) yapılır.
+- **Sunum hesapları (03.12.2026):** Gerçek Firebase modunda giriş ekranında demo hesaplarını (`lib/core/constants/presentation_accounts.dart`, `tool/demo_data/seed_demo_data.py` ile oluşturulur) tek dokunuşla dolduran kart vardır; varsayılan açık, `--dart-define=SHOW_DEMO_ACCOUNTS=false` ile kapatılır.
 - **Zam hesaplayıcı:** `lib/features/calculator/` — TÜFE 12 aylık ortalaması kullanıcı tarafından girilir (sabit kodlanmaz), istenen oran sınırı aşarsa yasal üst sınır uygulanır; sözleşmeden açılınca kira ve sonraki artış tarihi (yıl dönümü) dolu gelir.
 

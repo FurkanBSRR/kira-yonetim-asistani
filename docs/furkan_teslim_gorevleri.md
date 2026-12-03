@@ -115,6 +115,10 @@ flutter build apk --release
 Çıktı: `build/app/outputs/flutter-apk/app-release.apk`. Bu dosyayı telefona kurup
 (veya `flutter install`) bir kez daha hızlıca dene ve teslim klasörüne koy.
 
+Giriş ekranında sunum için **"Sunum hesapları"** kartı varsayılan olarak açıktır (demo
+hesaplarını tek dokunuşla doldurur). Herkese dağıtılacak bir sürümde kapatmak için:
+`flutter build apk --release --dart-define=SHOW_DEMO_ACCOUNTS=false`.
+
 Not: APK şu an Flutter'ın debug anahtarıyla imzalanıyor; teslim ve demo için yeterli.
 Play Store'a yüklenecekse ayrı bir imza anahtarı (keystore) gerekir.
 
