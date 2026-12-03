@@ -284,9 +284,9 @@ class _Summary extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.warning_amber_rounded,
-                    color: AppColors.error,
+                    color: AppColors.adaptive(context, AppColors.error),
                     size: 18,
                   ),
                   const SizedBox(width: 6),
@@ -298,7 +298,7 @@ class _Summary extends StatelessWidget {
                                 'ödemenizi yapıp dekontu yükleyin.',
                       key: const Key('payments_overdue'),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.error,
+                        color: AppColors.adaptive(context, AppColors.error),
                       ),
                     ),
                   ),
@@ -371,7 +371,9 @@ class _PeriodCard extends StatelessWidget {
                 'Hesaba geçen: '
                 '${Formatters.currency(current.receivedAmount ?? 0)} • Kalan: '
                 '${Formatters.currency(current.remainingAmount ?? 0)}',
-                style: meta?.copyWith(color: AppColors.error),
+                style: meta?.copyWith(
+                  color: AppColors.adaptive(context, AppColors.error),
+                ),
               ),
             ],
             if (rejected?.note != null) ...[

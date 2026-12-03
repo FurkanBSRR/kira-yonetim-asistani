@@ -832,7 +832,10 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (IconData icon, String text) = _content();
-    final Color color = AppColors.contractStatusColor(contract.status.value);
+    final Color color = AppColors.adaptive(
+      context,
+      AppColors.contractStatusColor(contract.status.value),
+    );
 
     return Container(
       key: const Key('detail_status_banner'),
@@ -1018,7 +1021,7 @@ class _SignatureTile extends StatelessWidget {
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: url == null
                       ? theme.colorScheme.onSurfaceVariant
-                      : AppColors.success,
+                      : AppColors.adaptive(context, AppColors.success),
                 ),
               ),
             ),

@@ -16,6 +16,19 @@ class AppColors {
   static const Color lightBackground = Color(0xFFF5F7FA);
   static const Color darkBackground = Color(0xFF0A1628);
 
+  /// Durum renklerinin (yeşil, kırmızı, sarı, gri…) temaya uygun, okunabilir
+  /// tonu. Koyu temada koyu lacivert zeminde soluk kalan renkler beyaza
+  /// doğru açılır; açık temada beyaz zeminde soluk kalan açık renkler
+  /// (ör. sarı) koyulaştırılır.
+  static Color adaptive(BuildContext context, Color color) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      return Color.lerp(color, Colors.white, 0.45)!;
+    }
+    return color.computeLuminance() > 0.35
+        ? Color.lerp(color, Colors.black, 0.35)!
+        : color;
+  }
+
   /// Sözleşme durumlarına göre renk (draft, pending, active, expired).
   static Color contractStatusColor(String status) {
     switch (status) {

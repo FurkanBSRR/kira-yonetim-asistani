@@ -142,7 +142,10 @@ class ContractStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = AppColors.contractStatusColor(status.value);
+    final Color color = AppColors.adaptive(
+      context,
+      AppColors.contractStatusColor(status.value),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
