@@ -165,6 +165,23 @@ class MockContractRepository implements ContractRepository {
     return draft;
   }
 
+  @override
+  Future<Contract> markExpired({
+    required String contractId,
+    required String userId,
+  }) async {
+    await Future<void>.delayed(delay);
+    final int index = _indexOf(contractId);
+    checkCanExpire(_contracts[index], userId: userId);
+
+    final Contract expired = _contracts[index].copyWith(
+      status: ContractStatus.expired,
+    );
+    _contracts[index] = expired;
+    _notify();
+    return expired;
+  }
+
   int _indexOf(String contractId) {
     final int index = _contracts.indexWhere((c) => c.id == contractId);
     if (index == -1) {

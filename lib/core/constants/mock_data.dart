@@ -365,6 +365,216 @@ class MockData {
     },
   ];
 
+  // ---------------------------------------------------------------------------
+  // Ödemeler: contracts/{id}/payments/{monthId} ve contracts/{id}/receipts/{id}
+  // Kısmi ödeme yoktur; dekont kira tutarının katıdır (1–6 ay). Örnekler
+  // tüm durumları gösterir:
+  // - contract_001 (Ahmet → Mehmet, 25.000 ₺, ödeme günü 5): Mart tek ay;
+  //   Nisan+Mayıs tek dekontla peşin; Haziran elden; Temmuz önce reddedilen
+  //   sonra onaylanan dekont; Ağustos–Eylül onaylı; Ekim eksik ödeme
+  //   (20.000 ₺ geldi, 5.000 ₺ kaldı); Kasım onay bekliyor; Aralık ödenmedi.
+  // - contract_002 (Ayşe → Zeynep, 17.500 ₺, ödeme günü 1): Ocak–Kasım
+  //   ödendi; Aralık gecikti.
+  // Dekont görselleri örnek PNG'dir.
+  // ---------------------------------------------------------------------------
+
+  static Map<String, dynamic> _receipt({
+    required double amount,
+    required List<String> months,
+    required String status,
+    required DateTime uploadedAt,
+    DateTime? reviewedAt,
+    double? receivedAmount,
+    String? note,
+    String? topUpOf,
+  }) {
+    return {
+      'amount': amount,
+      'monthIds': months,
+      'receiptUrl': sampleTenantSignatureDataUrl,
+      'status': status,
+      'receivedAmount': receivedAmount,
+      'remainingAmount': receivedAmount == null
+          ? null
+          : amount - receivedAmount,
+      'topUpOf': topUpOf,
+      'note': note,
+      'uploadedAt': uploadedAt,
+      'reviewedAt': reviewedAt,
+    };
+  }
+
+  static Map<String, dynamic> _month({
+    required DateTime dueDate,
+    required double amount,
+    required String status,
+    String? receiptId,
+    DateTime? paidAt,
+  }) {
+    return {
+      'dueDate': dueDate,
+      'amount': amount,
+      'status': status,
+      'receiptId': receiptId,
+      'paidAt': paidAt,
+    };
+  }
+
+  static String _monthId(int year, int month) =>
+      '$year-${month.toString().padLeft(2, '0')}';
+
+  /// contractId → receiptId → dekont.
+  static final Map<String, Map<String, Map<String, dynamic>>> receipts = {
+    'contract_001': {
+      'r001_03': _receipt(
+        amount: 25000,
+        months: ['2026-03'],
+        status: 'confirmed',
+        uploadedAt: DateTime(2026, 3, 4, 10, 0),
+        reviewedAt: DateTime(2026, 3, 4, 18, 0),
+      ),
+      'r001_04': _receipt(
+        amount: 50000,
+        months: ['2026-04', '2026-05'],
+        status: 'confirmed',
+        uploadedAt: DateTime(2026, 4, 3, 9, 30),
+        reviewedAt: DateTime(2026, 4, 3, 20, 15),
+      ),
+      'r001_07a': _receipt(
+        amount: 25000,
+        months: ['2026-07'],
+        status: 'rejected',
+        uploadedAt: DateTime(2026, 7, 3, 11, 0),
+        reviewedAt: DateTime(2026, 7, 3, 19, 0),
+        note:
+            'Ödeme başka bir hesaba yapılmış görünüyor, IBAN\'ı kontrol edin.',
+      ),
+      'r001_07b': _receipt(
+        amount: 25000,
+        months: ['2026-07'],
+        status: 'confirmed',
+        uploadedAt: DateTime(2026, 7, 6, 10, 0),
+        reviewedAt: DateTime(2026, 7, 6, 21, 0),
+      ),
+      'r001_08': _receipt(
+        amount: 25000,
+        months: ['2026-08'],
+        status: 'confirmed',
+        uploadedAt: DateTime(2026, 8, 5, 9, 0),
+        reviewedAt: DateTime(2026, 8, 5, 12, 0),
+      ),
+      'r001_09': _receipt(
+        amount: 25000,
+        months: ['2026-09'],
+        status: 'confirmed',
+        uploadedAt: DateTime(2026, 9, 4, 9, 0),
+        reviewedAt: DateTime(2026, 9, 4, 17, 0),
+      ),
+      'r001_10': _receipt(
+        amount: 25000,
+        months: ['2026-10'],
+        status: 'short',
+        uploadedAt: DateTime(2026, 10, 5, 8, 45),
+        reviewedAt: DateTime(2026, 10, 5, 19, 30),
+        receivedAmount: 20000,
+        note: 'Hesabıma 20.000 ₺ geçti.',
+      ),
+      'r001_11': _receipt(
+        amount: 25000,
+        months: ['2026-11'],
+        status: 'pending',
+        uploadedAt: DateTime(2026, 11, 4, 10, 15),
+      ),
+    },
+    'contract_002': {
+      for (int m = 1; m <= 11; m++)
+        'r002_${m.toString().padLeft(2, '0')}': _receipt(
+          amount: 17500,
+          months: [_monthId(2026, m)],
+          status: 'confirmed',
+          uploadedAt: DateTime(2026, m, 1, 9, 0),
+          reviewedAt: DateTime(2026, m, 1, 18, 0),
+        ),
+    },
+  };
+
+  /// contractId → monthId → ay özeti. Belgesi olmayan ay ödenmemiştir.
+  static final Map<String, Map<String, Map<String, dynamic>>> payments = {
+    'contract_001': {
+      '2026-03': _month(
+        dueDate: DateTime(2026, 3, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_03',
+        paidAt: DateTime(2026, 3, 4, 18, 0),
+      ),
+      '2026-04': _month(
+        dueDate: DateTime(2026, 4, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_04',
+        paidAt: DateTime(2026, 4, 3, 20, 15),
+      ),
+      '2026-05': _month(
+        dueDate: DateTime(2026, 5, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_04',
+        paidAt: DateTime(2026, 4, 3, 20, 15),
+      ),
+      // Elden ödeme: dekont yok.
+      '2026-06': _month(
+        dueDate: DateTime(2026, 6, 5),
+        amount: 25000,
+        status: 'paid',
+        paidAt: DateTime(2026, 6, 5, 14, 0),
+      ),
+      '2026-07': _month(
+        dueDate: DateTime(2026, 7, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_07b',
+        paidAt: DateTime(2026, 7, 6, 21, 0),
+      ),
+      '2026-08': _month(
+        dueDate: DateTime(2026, 8, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_08',
+        paidAt: DateTime(2026, 8, 5, 12, 0),
+      ),
+      '2026-09': _month(
+        dueDate: DateTime(2026, 9, 5),
+        amount: 25000,
+        status: 'paid',
+        receiptId: 'r001_09',
+        paidAt: DateTime(2026, 9, 4, 17, 0),
+      ),
+      '2026-10': _month(
+        dueDate: DateTime(2026, 10, 5),
+        amount: 25000,
+        status: 'short',
+        receiptId: 'r001_10',
+      ),
+      '2026-11': _month(
+        dueDate: DateTime(2026, 11, 5),
+        amount: 25000,
+        status: 'pending',
+        receiptId: 'r001_11',
+      ),
+    },
+    'contract_002': {
+      for (int m = 1; m <= 11; m++)
+        _monthId(2026, m): _month(
+          dueDate: DateTime(2026, m, 1),
+          amount: 17500,
+          status: 'paid',
+          receiptId: 'r002_${m.toString().padLeft(2, '0')}',
+          paidAt: DateTime(2026, m, 1, 18, 0),
+        ),
+    },
+  };
+
   /// Sözleşmeye kopyalanan taraf bilgileri (`landlordName`,
   /// `landlordTcNo`, `landlordPhone` veya `tenant…`): [users] listesindeki
   /// profilden üretilir, böylece mock veriler kendi içinde tutarlı kalır.

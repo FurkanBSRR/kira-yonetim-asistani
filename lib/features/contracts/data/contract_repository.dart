@@ -57,6 +57,15 @@ abstract class ContractRepository {
     required String landlordId,
   });
 
+  /// Süresi dolan sözleşmeyi `active` → `expired` yapar. Kilitli
+  /// sözleşmenin tek değişebilen alanı durumdur; `updateContract` kilidi
+  /// korunur. Sözleşmenin iki tarafı da çağırabilir (uygulama açılınca
+  /// otomatik). Kurallar: [checkCanExpire].
+  Future<Contract> markExpired({
+    required String contractId,
+    required String userId,
+  });
+
   /// Kiracı itirazı: kiracı imzalamak yerine neye itiraz ettiğini yazar;
   /// sözleşme `draft` durumuna döner ve not (`tenantObjection`) ev sahibine
   /// görünür. Kurallar: [checkCanObjectToContract].
@@ -241,6 +250,34 @@ void checkCanObjectToContract(
   }
   final String? error = validateObjection(objection);
   if (error != null) throw ContractException(error);
+}
+
+const String notExpiredYetMessage = 'Sözleşmenin bitiş tarihi henüz gelmedi.';
+const String onlyPartiesCanExpireMessage =
+    'Sözleşmeyi yalnızca tarafları güncelleyebilir.';
+
+/// Sözleşme `expired` yapılabilir mi? Aktif olmalı, bitiş günü gelmiş
+/// olmalı ve işlemi taraflardan biri yapmalı. [now] testlerde verilir.
+void checkCanExpire(
+  Contract contract, {
+  required String userId,
+  DateTime? now,
+}) {
+  if (userId != contract.landlordId && userId != contract.tenantId) {
+    throw const ContractException(onlyPartiesCanExpireMessage);
+  }
+  if (contract.status != ContractStatus.active) {
+    throw const ContractException(activeContractLockedMessage);
+  }
+  final DateTime today = now ?? DateTime.now();
+  final DateTime end = DateTime(
+    contract.endDate.year,
+    contract.endDate.month,
+    contract.endDate.day,
+  );
+  if (DateTime(today.year, today.month, today.day).isBefore(end)) {
+    throw const ContractException(notExpiredYetMessage);
+  }
 }
 
 /// Ev sahibi sözleşmeyi taslağa geri çekebilir mi?

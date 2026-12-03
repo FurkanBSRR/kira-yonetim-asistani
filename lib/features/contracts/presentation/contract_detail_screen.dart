@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/contract.dart';
+import '../domain/contract_reminders.dart';
 import '../domain/eviction_commitment.dart';
 import '../providers/contract_providers.dart';
 import '../pdf/contract_pdf.dart';
@@ -13,6 +14,8 @@ import '../pdf/eviction_pdf.dart';
 import '../providers/eviction_providers.dart';
 import '../providers/pdf_providers.dart';
 import '../data/eviction_repository.dart';
+import '../../calculator/presentation/rent_calculator_screen.dart';
+import '../../payments/presentation/payments_screen.dart';
 import 'eviction_commitment_screen.dart';
 import 'eviction_request_screen.dart';
 import 'pdf_preview_screen.dart';
@@ -339,6 +342,54 @@ class _ContractDetailBody extends StatelessWidget {
             _Field('Başlangıç', Formatters.date(contract.startDate)),
             _Field('Bitiş', Formatters.date(contract.endDate)),
             _Field('Süre', '$months ay'),
+            if (contract.status == ContractStatus.active) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('detail_calculator'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => RentCalculatorScreen(
+                        initialRent: contract.monthlyRent,
+                        contractStartDate: contract.startDate,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.calculate_outlined),
+                  label: const Text('Kira Artışını Hesapla'),
+                ),
+              ),
+            ],
+            if (!isLandlordView &&
+                contract.status == ContractStatus.active) ...[
+              const SizedBox(height: 8),
+              Container(
+                key: const Key('detail_notice_rule'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 20,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tenantNoticeRuleText(contract),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
         _Section(
@@ -384,8 +435,38 @@ class _ContractDetailBody extends StatelessWidget {
           ],
         ),
         if (contract.status == ContractStatus.active ||
-            contract.status == ContractStatus.expired)
+            contract.status == ContractStatus.expired) ...[
+          _Section(
+            key: const Key('detail_payments'),
+            title: 'Kira Ödemeleri',
+            icon: Icons.receipt_long_outlined,
+            children: [
+              _EmptyNote(
+                isLandlordView
+                    ? 'Aylık kira dekontlarını inceleyin, elden alınan '
+                          'kirayı işaretleyin.'
+                    : 'Aylık kiralarınızı takip edin ve dekont yükleyin.',
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                key: const Key('detail_payments_open'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PaymentsScreen(
+                      contractId: contract.id,
+                      viewerRole: isLandlordView
+                          ? UserRole.landlord
+                          : UserRole.tenant,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Ödemeleri Aç'),
+              ),
+            ],
+          ),
           _EvictionSection(contract: contract, isLandlordView: isLandlordView),
+        ],
       ],
     );
   }

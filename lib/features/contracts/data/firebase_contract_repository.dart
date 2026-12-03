@@ -180,6 +180,32 @@ class FirebaseContractRepository implements ContractRepository {
   }
 
   @override
+  Future<Contract> markExpired({
+    required String contractId,
+    required String userId,
+  }) {
+    return _guard(
+      'Sözleşme durumu güncellenemedi. Lütfen tekrar deneyin.',
+      () async {
+        final DocumentReference<Map<String, dynamic>> doc = _contracts.doc(
+          contractId,
+        );
+        await _firestore.runTransaction((transaction) async {
+          final Contract current = Contract.fromMap(
+            contractId,
+            await _read(transaction, doc),
+          );
+          checkCanExpire(current, userId: userId);
+          // Yalnızca durum değişir; kurallar bitiş tarihini sunucu saatiyle
+          // karşılaştırır.
+          transaction.update(doc, {'status': ContractStatus.expired.value});
+        });
+        return _get(doc);
+      },
+    );
+  }
+
+  @override
   Future<Contract> objectToContract({
     required String contractId,
     required AppUser tenant,

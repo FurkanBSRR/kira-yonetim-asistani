@@ -465,6 +465,199 @@ allowed("Ev sahibi kendi sözleşmelerini listeler", st, b)
 st, b = query(T.token, [eq("landlordId", s(L.uid))])
 denied("Kiracı ev sahibinin tüm sözleşmelerini LİSTELEYEMEZ", st, b)
 
+# ------------------------------------------------------------------ ödemeler
+def commit_many(token, writes):
+    """Birden çok belgeyi tek işlemde (batch) yazar.
+    writes: (path, fields, server_times, mask) dörtlüleri."""
+    out = []
+    for path, fields, server_times, mask in writes:
+        w = {"update": {"name": f"{DOC_NAME}/{path}", "fields": fields}}
+        if mask is not None:
+            w["updateMask"] = {"fieldPaths": mask}
+        if server_times:
+            w["updateTransforms"] = [
+                {"fieldPath": f, "setToServerValue": "REQUEST_TIME"} for f in server_times
+            ]
+        out.append(w)
+    return http("POST", f"{DOCS}:commit", {"writes": out}, token)
+
+
+RENT = 20000.0
+JPEG = s("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDA==")
+
+
+def month_fields(cid_start, idx, status, receipt_id=None):
+    return {
+        "dueDate": ts(cid_start + timedelta(days=5 + 31 * idx)),
+        "amount": d(RENT), "status": s(status),
+        "receiptId": s(receipt_id) if receipt_id else NULL, "paidAt": NULL,
+    }
+
+
+def receipt_fields(amount, months, top_up_of=None, url=JPEG):
+    return {
+        "amount": d(amount), "monthIds": arr([s(m) for m in months]), "receiptUrl": url,
+        "status": s("pending"), "receivedAmount": NULL, "remainingAmount": NULL,
+        "topUpOf": s(top_up_of) if top_up_of else NULL, "note": NULL, "reviewedAt": NULL,
+    }
+
+
+def upload(user, cid, start, rid, months, amount=None, top_up_of=None, url=JPEG):
+    """Kiracı dekont yükler: dekont + kapsadığı aylar aynı işlemde."""
+    base = f"contracts/{cid}"
+    writes = [(f"{base}/receipts/{rid}",
+               receipt_fields(amount if amount is not None else RENT * len(months),
+                              [m for m, _ in months], top_up_of, url),
+               ("uploadedAt",), None)]
+    writes += [(f"{base}/payments/{m}", month_fields(start, idx, "pending", rid), (), None)
+               for m, idx in months]
+    return commit_many(user.token, writes)
+
+
+def review(user, cid, start, rid, months, receipt_changes, month_status, month_receipt,
+           paid=False):
+    """Ev sahibi incelemesi: dekont + aylar aynı işlemde."""
+    base = f"contracts/{cid}"
+    writes = [(f"{base}/receipts/{rid}", receipt_changes, ("reviewedAt",),
+               list(receipt_changes.keys()))]
+    for m, idx in months:
+        writes.append((f"{base}/payments/{m}",
+                       month_fields(start, idx, month_status, month_receipt),
+                       ("paidAt",) if paid else (), None))
+    return commit_many(user.token, writes)
+
+
+def seed_payment_contract(days_ago=60, end_days=300):
+    cid = f"p{random.randint(10**8, 10**9)}"
+    start = NOW - timedelta(days=days_ago)
+    f = contract_fields(L, T.email, status="active", rent=RENT, deposit=RENT,
+                        start=start, end=NOW + timedelta(days=end_days))
+    f.update({"tenantId": s(T.uid), "tenantSignUrl": SIGNATURE, "landlordSignUrl": SIGNATURE,
+              "tenantSignedAt": ts(start), "landlordSignedAt": ts(start),
+              "tenantName": s(T.name), "tenantTcNo": s(T.tc), "tenantPhone": s(T.phone)})
+    seed(f"contracts/{cid}", f)
+    return cid, start
+
+
+print("\n== 13. Dekont yükleme (kısmi ödeme yok) ==")
+pc, pstart = seed_payment_contract()
+M1, M2, M3, M4 = ("2026-01", 0), ("2026-02", 1), ("2026-03", 2), ("2026-04", 3)
+st, b = upload(T, pc, pstart, "r1", [M1, M2], amount=30000.0)
+denied("Kiranın katı olmayan tutar (1,5 ay) REDDEDİLİR", st, b)
+st, b = commit_many(T.token, [(f"contracts/{pc}/receipts/r1",
+                               receipt_fields(RENT, ["2026-01"]), ("uploadedAt",), None)])
+denied("Ayları güncellemeden tek başına dekont YAZILAMAZ", st, b)
+st, b = commit_many(T.token, [(f"contracts/{pc}/payments/2026-01",
+                               month_fields(pstart, 0, "pending", "yok"), (), None)])
+denied("Dekontsuz ay 'onay bekliyor' YAPILAMAZ", st, b)
+st, b = upload(L, pc, pstart, "r1", [M1])
+denied("Ev sahibi dekont YÜKLEYEMEZ", st, b)
+st, b = upload(X, pc, pstart, "r1", [M1])
+denied("Sözleşmenin tarafı olmayan dekont YÜKLEYEMEZ", st, b)
+st, b = upload(T, pc, pstart, "r1", [M1], url=s("data:image/gif;base64,R0lGODlhAQABAAAAACw="))
+denied("JPEG/PNG/PDF olmayan dosya REDDEDİLİR", st, b)
+st, b = upload(T, pc, pstart, "r1", [M1, M2])
+allowed("Kiracı 2 aylık (40.000 ₺) dekont yükler, iki ay onay bekler", st, b)
+st, b = upload(T, pc, pstart, "r1b", [M2])
+denied("Onay bekleyen aya ikinci dekont YÜKLENEMEZ", st, b)
+st, _ = get(X.token, f"contracts/{pc}/receipts/r1")
+denied("Tarafı olmayan dekontu GÖREMEZ", st)
+st, _ = get(L.token, f"contracts/{pc}/receipts/r1")
+allowed("Ev sahibi dekontu görür", st)
+
+print("\n== 14. Onay ==")
+st, b = commit_many(L.token, [(f"contracts/{pc}/receipts/r1", {"status": s("confirmed")},
+                               ("reviewedAt",), ["status"])])
+denied("Ayları ödendi yapmadan dekont ONAYLANAMAZ", st, b)
+st, b = review(T, pc, pstart, "r1", [M1, M2], {"status": s("confirmed")}, "paid", "r1", paid=True)
+denied("Kiracı kendi dekontunu ONAYLAYAMAZ", st, b)
+st, b = review(L, pc, pstart, "r1", [M1], {"status": s("confirmed")}, "paid", "r1", paid=True)
+denied("Kapsadığı ayların hepsi ödendi yapılmadan ONAYLANAMAZ", st, b)
+st, b = review(L, pc, pstart, "r1", [M1, M2], {"status": s("confirmed")}, "paid", "r1", paid=True)
+allowed("Ev sahibi onaylar, iki ay aynı işlemde ödendi olur", st, b)
+st, b = review(L, pc, pstart, "r1", [M1, M2],
+               {"status": s("rejected"), "note": s("Sonradan reddetmek istiyorum.")},
+               "unpaid", None)
+denied("Onaylanmış dekont sonradan REDDEDİLEMEZ", st, b)
+
+print("\n== 15. Eksik ödeme ve tamamlama ==")
+st, b = upload(T, pc, pstart, "r2", [M3])
+allowed("Kiracı Mart dekontunu yükler", st, b)
+st, b = review(L, pc, pstart, "r2", [M3],
+               {"status": s("short"), "receivedAmount": d(15000.0),
+                "remainingAmount": d(1000.0)}, "short", "r2")
+denied("Kalan tutar yanlış hesaplanmış eksik ödeme REDDEDİLİR", st, b)
+st, b = review(L, pc, pstart, "r2", [M3],
+               {"status": s("short"), "receivedAmount": d(RENT),
+                "remainingAmount": d(0.0)}, "short", "r2")
+denied("Tamamı gelmişse 'eksik ödeme' İŞARETLENEMEZ", st, b)
+st, b = review(L, pc, pstart, "r2", [M3],
+               {"status": s("short"), "receivedAmount": d(15000.0),
+                "remainingAmount": d(5000.0), "note": s("Hesabıma 15.000 ₺ geçti.")},
+               "short", "r2")
+allowed("Ev sahibi eksik ödeme işaretler (15.000 geldi, 5.000 kaldı)", st, b)
+st, b = upload(T, pc, pstart, "r3", [M3], amount=RENT)
+denied("Eksik ayın normal dekontu YÜKLENEMEZ", st, b)
+st, b = upload(T, pc, pstart, "r3", [M3], amount=4000.0, top_up_of="r2")
+denied("Tamamlama tutarı kalandan farklı olamaz", st, b)
+st, b = upload(T, pc, pstart, "r3", [M3], amount=5000.0, top_up_of="r2")
+allowed("Kiracı tam kalanı (5.000 ₺) tamamlama dekontuyla öder", st, b)
+st, b = upload(T, pc, pstart, "r3b", [M3], amount=5000.0, top_up_of="r2")
+denied("İkinci tamamlama dekontu YÜKLENEMEZ", st, b)
+st, b = review(L, pc, pstart, "r3", [M3], {"status": s("rejected"), "note": s("Kısa")},
+               "short", "r2")
+denied("Kısa ret nedeni REDDEDİLİR", st, b)
+st, b = review(L, pc, pstart, "r3", [M3], {"status": s("rejected"), "note": s("Para hesaba geçmedi.")},
+               "unpaid", None)
+denied("Reddedilen tamamlamada ay 'ödenmedi'ye dönemez (eksik kalmalı)", st, b)
+st, b = review(L, pc, pstart, "r3", [M3], {"status": s("rejected"), "note": s("Para hesaba geçmedi.")},
+               "short", "r2")
+allowed("Tamamlama reddedilir, ay yine eksik ödemeye döner", st, b)
+st, b = upload(T, pc, pstart, "r4", [M3], amount=5000.0, top_up_of="r2")
+allowed("Kiracı yeniden tamamlar", st, b)
+st, b = review(L, pc, pstart, "r4", [M3], {"status": s("confirmed")}, "paid", "r4", paid=True)
+allowed("Tamamlama onaylanır, Mart ödendi", st, b)
+
+print("\n== 16. Ret ve elden ödeme ==")
+st, b = upload(T, pc, pstart, "r5", [M4])
+allowed("Kiracı Nisan dekontunu yükler", st, b)
+st, b = review(L, pc, pstart, "r5", [M4], {"status": s("rejected"), "note": s("Hesabıma ödeme gelmedi.")},
+               "unpaid", None)
+allowed("Ev sahibi nedeniyle reddeder, Nisan ödenmemişe döner", st, b)
+st, b = commit_many(T.token, [(f"contracts/{pc}/payments/2026-04",
+                               month_fields(pstart, 3, "paid"), ("paidAt",), None)])
+denied("Kiracı ayı 'ödendi' İŞARETLEYEMEZ", st, b)
+st, b = commit_many(L.token, [(f"contracts/{pc}/payments/2026-04",
+                               month_fields(pstart, 3, "paid"), ("paidAt",), None)])
+allowed("Ev sahibi elden aldığı Nisan kirasını işaretler", st, b)
+st, b = commit_many(L.token, [(f"contracts/{pc}/payments/2026-01",
+                               month_fields(pstart, 0, "paid"), ("paidAt",), None)])
+denied("Ödenmiş ay yeniden İŞARETLENEMEZ", st, b)
+st, b = commit_many(L.token, [(f"contracts/{pc}/payments/2026-05",
+                               {**month_fields(pstart, 4, "paid"), "amount": d(1.0)},
+                               ("paidAt",), None)])
+denied("Kira tutarından farklı ay tutarı YAZILAMAZ", st, b)
+st, b = http("DELETE", f"{DOCS}/contracts/{pc}/receipts/r5", token=L.token)
+denied("Dekont SİLİNEMEZ", st, b)
+pending_cid = new_contract(L, T.email)
+st, b = upload(T, pending_cid, NOW, "r1", [("2027-01", 0)])
+denied("İmza bekleyen sözleşmede dekont YÜKLENEMEZ", st, b)
+
+print("\n== 17. Süresi dolan sözleşme ==")
+ended, _ = seed_payment_contract(days_ago=400, end_days=-1)
+running, _ = seed_payment_contract()
+st, b = commit(X.token, f"contracts/{ended}", {"status": s("expired")}, mask=["status"])
+denied("Tarafı olmayan süresi dolmuş YAPAMAZ", st, b)
+st, b = commit(L.token, f"contracts/{running}", {"status": s("expired")}, mask=["status"])
+denied("Bitiş tarihi gelmeden 'expired' YAPILAMAZ", st, b)
+st, b = commit(T.token, f"contracts/{ended}", {"status": s("expired"), "monthlyRent": d(1.0)},
+               mask=["status", "monthlyRent"])
+denied("Süresi dolarken madde DEĞİŞTİRİLEMEZ", st, b)
+st, b = commit(T.token, f"contracts/{ended}", {"status": s("expired")}, mask=["status"])
+allowed("Kiracı süresi dolan sözleşmeyi 'expired' yapar", st, b)
+st, b = commit(L.token, f"contracts/{ended}", {"status": s("active")}, mask=["status"])
+denied("Süresi dolmuş sözleşme yeniden AKTİF YAPILAMAZ", st, b)
+
 # ------------------------------------------------------------------ özet
 passed = sum(1 for _, ok in results if ok)
 print(f"\nSONUÇ: {passed}/{len(results)} test geçti")

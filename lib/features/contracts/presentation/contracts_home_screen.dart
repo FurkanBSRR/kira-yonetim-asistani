@@ -1,13 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/widgets/role_card.dart';
 import '../../auth/providers/active_role_provider.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../data/contract_repository.dart';
 import '../domain/contract.dart';
+import '../domain/contract_reminders.dart';
 import '../providers/contract_providers.dart';
+import '../providers/reminder_providers.dart';
+import '../../calculator/presentation/rent_calculator_screen.dart';
 import 'contract_detail_screen.dart';
 import 'widgets/eviction_card_hint.dart';
 import 'widgets/contract_card.dart';
@@ -105,6 +110,8 @@ class ContractsHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Süresi dolan sözleşmeleri günceller ve yerel bildirimleri planlar.
+    ref.watch(reminderSyncProvider);
     ref.listen<AsyncValue<void>>(authControllerProvider, (previous, next) {
       if (next.isLoading || !next.hasError) return;
       ScaffoldMessenger.of(context)
@@ -147,6 +154,16 @@ class ContractsHomeScreen extends ConsumerWidget {
               ],
             ),
           IconButton(
+            key: const Key('home_calculator'),
+            tooltip: 'Kira Zam Hesaplayıcısı',
+            icon: const Icon(Icons.calculate_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const RentCalculatorScreen(),
+              ),
+            ),
+          ),
+          IconButton(
             key: const Key('home_sign_out'),
             tooltip: 'Çıkış Yap',
             icon: const Icon(Icons.logout),
@@ -176,6 +193,21 @@ class ContractsHomeScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(top: 8, bottom: 96),
           children: [
             _UserHeader(user: user, activeRole: activeRole),
+            // Bitişine 30 günden az kalan aktif sözleşmeler (Chrome'da
+            // bildirim olmadığı için hatırlatma burada da görünür).
+            for (final Contract contract in items)
+              if (endingSoonMessage(contract, DateTime.now())
+                  case final String message)
+                _ReminderBanner(
+                  key: Key('home_reminder_${contract.id}'),
+                  title: contract.propertyAddress,
+                  message: isLandlordView
+                      ? message
+                      : '$message Taşınacaksanız en geç '
+                            '${Formatters.date(tenantNoticeDeadline(contract))} '
+                            'tarihine kadar ev sahibinize bildirin.',
+                  onTap: () => _openDetail(context, contract, activeRole),
+                ),
             if (items.isEmpty)
               _MessageView(
                 icon: Icons.description_outlined,
@@ -289,6 +321,43 @@ class _MessageView extends StatelessWidget {
           const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
         ],
+      ),
+    );
+  }
+}
+
+/// Bitişi yaklaşan sözleşme için uygulama içi hatırlatma kartı.
+class _ReminderBanner extends StatelessWidget {
+  const _ReminderBanner({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.onTap,
+  });
+
+  final String title;
+  final String message;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      color: AppColors.warning.withValues(alpha: 0.12),
+      child: ListTile(
+        onTap: onTap,
+        leading: const Icon(
+          Icons.event_note_outlined,
+          color: AppColors.warning,
+        ),
+        title: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall,
+        ),
+        subtitle: Text(message),
       ),
     );
   }
