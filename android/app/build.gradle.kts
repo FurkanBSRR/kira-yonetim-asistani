@@ -9,7 +9,8 @@ plugins {
 
 android {
     namespace = "com.example.rental_contract_app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications ve androidx.core 1.19 en az SDK 37 ister.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
