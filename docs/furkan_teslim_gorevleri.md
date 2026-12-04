@@ -20,7 +20,7 @@ git pull
 flutter pub get
 flutter test
 ```
-Tüm testler geçmeli (179 test). Geçmeyen olursa Bora'ya yaz.
+Tüm testler geçmeli (182 test). Geçmeyen olursa Bora'ya yaz.
 
 ---
 

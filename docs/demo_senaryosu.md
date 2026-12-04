@@ -101,7 +101,7 @@ ev sahibi imzalayıp talep eder → kiracı imzalar veya itiraz eder → PDF.
 
 ## 8. Kapanış (30 sn)
 
-- Güvenlik: kurallar Firebase Emulator'de 112 testle, uygulama 179 testle doğrulandı.
+- Güvenlik: kurallar Firebase Emulator'de 112 testle, uygulama 182 testle doğrulandı.
 - Bilinen sınır ve sonraki adım: e-posta doğrulaması (bkz. `docs/guvenlik_kontrolu.md`).
 
 ## Sorun çıkarsa
